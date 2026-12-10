@@ -22,11 +22,11 @@
 
 ---
 
-**ldsa-fast** is the SIMD-accelerated FIR encoder and multi-threaded
-`audit`/`unpack` engine for the [LDSA](https://github.com/MarcusBrammeier/ldsa)
-1-bit DSD container. It links directly against the zero-dependency `ldsa-core`
-and produces **bit-for-bit identical archives** to the scalar encoder — verified
-by continuous differential fuzzing.
+**ldsa-fast** is the AVX2/NEON SIMD FIR encoder and multi-threaded
+`audit`/`unpack` reader for the [LDSA](https://github.com/MarcusBrammeier/ldsa)
+1-bit DSD container — **1.56× faster than WavPack `-h`** on 6 cores, with output
+**bit-for-bit identical** to the zero-dependency core. It links directly
+against `ldsa-core`; differential fuzzing checks the parity continuously.
 
 | | Measured (`0.14.1` · 58.0 GB / 183 real DSD files · 6c i5-9500) |
 |---|---|
@@ -71,6 +71,10 @@ core.*
 
 ## Performance
 
+<p align="center">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.14.1 vs WavPack 5.8.1 -h on 58.0 GB real DSD library" width="100%">
+</p>
+
 Full 183-file (58.0 GB) and reproducible 10-file public DSD64–DSD256 benchmark
 tables, 1-thread numbers, and caveats live in the core repository:
 [`ldsa/docs/BENCHMARKS.md`](https://github.com/MarcusBrammeier/ldsa/blob/main/docs/BENCHMARKS.md)
@@ -86,15 +90,15 @@ cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
 ## Pipeline architecture
 
 <p align="center">
-  <img src="docs/assets/pipeline.png" alt="ldsa-fast SIMD Encode and Credit-Bounded Decode Pipeline" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/pipeline.png" alt="ldsa-fast SIMD Encode and Credit-Bounded Decode Pipeline" width="100%">
 </p>
 
 - **`fir` (x86-64 AVX2):** vectorized 64-tap LPC autocorrelation (`fit`) and
   fused prediction/range-coding (`pack_fused`) with safe runtime CPU dispatch.
 - **`fir` (ARM64 NEON):** `pack_fused` computes the 64-tap dot product in 16
   `vmlal_s16` instructions instead of 64 scalar multiply-adds (baseline on
-  aarch64, byte-identical to scalar; measure on real ARM64 hardware before
-  quoting ARM64 speeds).
+  aarch64, byte-identical to scalar; ARM64 hardware benchmarks are planned for
+  1.0).
 - **`container`:** streaming encoder bounded to at most one batch of frames
   (`batch_cap <= 64`), writing to `OUT.<pid>.<nanos>.tmp` and renaming
   atomically on success. Embeds canonical `HASH` and preserves DSF ID3 tags.

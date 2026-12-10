@@ -38,11 +38,12 @@ What it does **not** do:
 - It does not grant trademark rights beyond `TRADEMARK.md`.
 
 Ask: open a **private security advisory** on this repository (Security → Report a
-vulnerability), title it `commercial licence`, and include a way to reach you. The advisory is visible only to the maintainer until it is
-published, so an NDA or stealth evaluation can start without a public issue.
-Say in the first line if you need an NDA before disclosing anything; we will
-move to a private channel before you share details. No address is published here
-on purpose — it would only collect crawler spam before the repo has any traffic.
+vulnerability), title it `commercial licence`, and include a way to reach you.
+The advisory is visible only to the maintainer until it is published, so an NDA
+or stealth evaluation can start without a public issue. Say in the first line if
+you need an NDA before disclosing anything; we will move to a private channel
+before you share details. No public email address is listed to avoid spam;
+private advisories keep initial OEM contact confidential.
 
 There is no C ABI yet. The decoder is a Rust library; a C or FFmpeg integration
 needs a `cdylib` wrapper around `ldsa-core` (decode into caller-owned buffers),
@@ -51,15 +52,6 @@ which is a straightforward addition if an OEM needs it.
 Pricing is quoted per product; there is no published price list, because the
 range of deployments (a plug-in, a firmware image, a streaming service) is too
 wide for one number.
-
-## `ORIG` is wire, not product
-
-The chunk, its FourCC, its JSON schema and its consumer rules are documented in
-the core specification
-(<https://github.com/MarcusBrammeier/ldsa/blob/main/spec/SPEC.md#orig-chunk-skippable-provenance-tag>)
-and are part of the public format; a permissive decoder must be able to read a
-file that carries one, and must never guess "native DSD" when it is absent. Any
-implementer may read and write the chunk.
 
 ## Scope of this document
 

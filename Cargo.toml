@@ -10,7 +10,7 @@ documentation = "https://docs.rs/ldsa-fast"
 readme = "README.md"
 keywords = ["ldsa", "dsd", "audio", "codec", "simd"]
 categories = ["multimedia::audio", "multimedia::encoding"]
-exclude = [".cargo"]
+exclude = [".cargo", "docs/assets"]
 
 [dependencies]
 # The decode paths use ldsa_core::stream and ldsa_core::frame, so the range
