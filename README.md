@@ -22,11 +22,11 @@
 
 ---
 
-**ldsa-fast** is the AVX2/NEON SIMD FIR encoder and multi-threaded
-`audit`/`unpack` reader for the [LDSA](https://github.com/MarcusBrammeier/ldsa)
-1-bit DSD container — **1.56× faster than WavPack `-h`** on 6 cores, with output
-**bit-for-bit identical** to the zero-dependency core. It links directly
-against `ldsa-core`; differential fuzzing checks the parity continuously.
+**ldsa-fast** is the **AVX2 / NEON SIMD encoder and multi-threaded reader** for
+[LDSA](https://github.com/MarcusBrammeier/ldsa) — **1.56× faster than WavPack
+`-h`** on 6 cores (`63.6 MB/s` encode · `69.7 MB/s` unpack · `<20 MB` RSS for
+encode/audit/unpack), with output **bit-for-bit identical** to the
+zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
 
 | | Measured (`0.14.1` · 58.0 GB / 183 real DSD files · 6c i5-9500) |
 |---|---|
