@@ -1,114 +1,146 @@
-# ldsa-fast
+<p align="center">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/hero.png" alt="ldsa-fast — AVX2/NEON SIMD FIR encoder and threaded reader for LDSA" width="100%">
+</p>
 
-[![ci](https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/ldsa-fast.svg)](https://crates.io/crates/ldsa-fast)
-[![docs.rs](https://docs.rs/ldsa-fast/badge.svg)](https://docs.rs/ldsa-fast)
-[![license](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE-GPL-3.0)
+<p align="center">
+  <a href="https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml"><img src="https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/fuzz.yml"><img src="https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/fuzz.yml/badge.svg" alt="Fuzz"></a>
+  <a href="https://crates.io/crates/ldsa-fast"><img src="https://img.shields.io/crates/v/ldsa-fast.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/ldsa-fast"><img src="https://docs.rs/ldsa-fast/badge.svg" alt="docs.rs"></a>
+  <a href="LICENSE-GPL-3.0"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License"></a>
+  <img src="https://img.shields.io/badge/SIMD-AVX2%20%7C%20NEON-0ea5e9.svg" alt="SIMD AVX2 | NEON">
+  <img src="https://img.shields.io/badge/MSRV-1.87-orange.svg" alt="MSRV 1.87">
+</p>
 
-<img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/hero.png" alt="ldsa-fast — accelerated LDSA engine" width="100%">
+<p align="center">
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#performance">Performance</a> ·
+  <a href="#pipeline-architecture">Pipeline</a> ·
+  <a href="#licensing">Licensing</a> ·
+  <a href="https://github.com/MarcusBrammeier/ldsa">ldsa-core (MIT/Apache-2.0)</a>
+</p>
 
-**The speed layer for LDSA.** AVX2/NEON FIR encoding and a threaded
-`audit`/`unpack` reader. Output is byte-identical to the scalar core; the bytes
-are defined by [`ldsa-core`](https://github.com/MarcusBrammeier/ldsa), not here.
+---
 
-Measured on 183 real DSD files (57,945 MB, 6-core i5-9500), 6 threads:
+**ldsa-fast** is the SIMD-accelerated FIR encoder and multi-threaded
+`audit`/`unpack` engine for the [LDSA](https://github.com/MarcusBrammeier/ldsa)
+1-bit DSD container. It links directly against the zero-dependency `ldsa-core`
+and produces **bit-for-bit identical archives** to the scalar encoder — verified
+by continuous differential fuzzing.
 
-| operation | throughput | vs WavPack `-h` |
-|---|---:|---:|
-| Encode | 63.6 MB/s | **1.56×** |
-| Verify (encode + read-back) | 32.1 MB/s | **1.52×*** |
-| Audit (decode + hash) | 64.8 MB/s | 1.39× |
-| Unpack | 69.7 MB/s | 1.44× |
+| | Measured (`0.14.1` · 58.0 GB / 183 real DSD files · 6c i5-9500) |
+|---|---|
+| **Encode (6t)** | **63.6 MB/s** (`15.2 min`) — **1.56× faster** than WavPack `5.8.1 -h` (`40.7 MB/s`) |
+| **Verified ingest (6t)** | **32.1 MB/s** (`183/183` pass) — **1.52× faster** than `wavpack -h -m -v` (`179/183`) |
+| **Audit / Unpack (6t)** | **64.8 MB/s** audit (**1.39×**, `580%` CPU) · **69.7 MB/s** unpack (**1.44×**, `587%` CPU) |
+| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t, and N threads · **15.1–19.5 MB** peak RSS (`40.9 MB` verify) |
 
-\* WavPack verify covers 179 of 183 files; the four with non-zero DSF tail
-padding abort. Peak RSS is below 20 MB for encode/audit/unpack and 40.9 MB for
-verify. Full method and the public 10-file matrix:
-[`ldsa/docs/BENCHMARKS.md`](https://github.com/MarcusBrammeier/ldsa/blob/main/docs/BENCHMARKS.md).
-
-Input is a `.dsf` file. DSDIFF (`.dff`) input is handled by `ldsa pack` in the
-core repository; this encoder does not parse DSDIFF.
+---
 
 ## Quick start
 
 ```sh
 cargo install ldsa-fast
-
-ldsa-fast input.dsf output.ldsa --threads 6 --verify
-ldsa-fast audit  input.ldsa --threads 6
-ldsa-fast unpack input.ldsa back.dsf --threads 6
-ldsa-fast unpack input.ldsa back.dff --dff --threads 6
 ```
 
-Build from a checkout:
+Prebuilt binaries for Linux (`x86_64` gnu/musl, `aarch64`), macOS (`arm64`,
+`x86_64`), and Windows (`x86_64`) with `SHA256SUMS` are attached to every
+[GitHub Release](https://github.com/MarcusBrammeier/ldsa-fast/releases).
 
 ```sh
-cargo build --release
-cargo test --release
-./target/release/ldsa-fast input.dsf output.ldsa --threads 6 --verify
+# Encode DSF → LDSA (6 threads) with full read-back byte verification before commit
+ldsa-fast input.dsf output.ldsa --threads 6 --verify
+
+# Parallel integrity audit (layout + per-frame CRC-32C + canonical SHA-256 HASH)
+ldsa-fast audit output.ldsa --threads 6
+
+# Parallel lossless restore to DSF or DSDIFF
+ldsa-fast unpack output.ldsa back.dsf --threads 6
+ldsa-fast unpack output.ldsa back.dff --threads 6 --dff
+
+# Optional probability-fit stride (default 16 matches ldsa pack byte-for-byte)
+ldsa-fast input.dsf output.ldsa --stride 4 --threads 6
 ```
 
-## How it works
+*Input for encoding is `.dsf`; DSDIFF (`.dff`) encoding is handled by `ldsa pack`
+in [`ldsa`](https://github.com/MarcusBrammeier/ldsa). `ldsa-fast audit` and
+`ldsa-fast unpack` read all valid LDSA containers identically to the scalar
+core.*
 
-- `fir` — AVX2 `fit`/`pack_fused` on x86-64.
-- `fir` on aarch64 — NEON `pack_fused`: the 64-tap dot is 16 `vmlal_s16`
-  instead of 64 scalar multiply-adds. NEON is baseline on ARM64, so there is no
-  runtime dispatch. The bytes are identical to the scalar coder. This x86
-  benchmark host cannot execute the NEON path, so no NEON speed is quoted here;
-  measure it on real ARM64 hardware before quoting it.
-- `container::encode_fir` — full `.ldsa` bytes in memory. One thread delegates
-  to the core writer with the accelerated callback; six threads encode whole
-  frames in parallel and assemble the same superblock and index.
-- `ldsa-fast` — streaming CLI. It binds at most one batch of frames in memory
-  (`batch_cap`, max 64), writes to `OUT.<pid>.<nanos>.tmp`, and atomically
-  renames on success. It attaches the canonical `HASH` chunk and any DSF tag.
-- `encode_fir_streaming_controlled` — the library path with an `EncodeProgress`
-  callback and `AtomicBool` cancellation. Use this rather than raw thread
-  control.
+---
 
-`--stride N` samples every Nth bit when fitting the 16 probabilities. The
-default is **16**, which matches `ldsa pack` and keeps the output byte-identical.
-Another stride is byte-identical to the core *at that stride* and nothing else;
-it trades fit time for density, not wire format.
+## Performance
 
-`--verify` decodes the temp file through the shared credit-bounded
-`decode::pipeline` before the rename, at the same `--threads` count as the
-encode. Workers decode in parallel; an ordered `BTreeMap` collector feeds the
-verifier one frame at a time, and the reader's credit window bounds memory. The
-output is never replaced by an unverified file.
+Full 183-file (58.0 GB) and reproducible 10-file public DSD64–DSD256 benchmark
+tables, 1-thread numbers, and caveats live in the core repository:
+[`ldsa/docs/BENCHMARKS.md`](https://github.com/MarcusBrammeier/ldsa/blob/main/docs/BENCHMARKS.md)
+([`docs/BENCHMARKS.md`](docs/BENCHMARKS.md)).
 
-`ldsa-fast audit` and `ldsa-fast unpack` use the same strict preamble
-(`ldsa_core::stream::plan_file`) and frame decoder as the reference CLI, so they
-accept and reject exactly the same files; the only difference is `--threads`.
-The core remains the complete decoder; this crate is an optional speed-up.
+```sh
+# Local single-file kernel benchmark
+cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
+```
 
-Tests run cross-decode parity, 1t/6t container equality, byte-equality against
-the scalar core, and a streaming round-trip with bounded progress and
-cancellation.
+---
+
+## Pipeline architecture
+
+<p align="center">
+  <img src="docs/assets/pipeline.png" alt="ldsa-fast SIMD Encode and Credit-Bounded Decode Pipeline" width="100%">
+</p>
+
+- **`fir` (x86-64 AVX2):** vectorized 64-tap LPC autocorrelation (`fit`) and
+  fused prediction/range-coding (`pack_fused`) with safe runtime CPU dispatch.
+- **`fir` (ARM64 NEON):** `pack_fused` computes the 64-tap dot product in 16
+  `vmlal_s16` instructions instead of 64 scalar multiply-adds (baseline on
+  aarch64, byte-identical to scalar; measure on real ARM64 hardware before
+  quoting ARM64 speeds).
+- **`container`:** streaming encoder bounded to at most one batch of frames
+  (`batch_cap <= 64`), writing to `OUT.<pid>.<nanos>.tmp` and renaming
+  atomically on success. Embeds canonical `HASH` and preserves DSF ID3 tags.
+  Use `encode_fir_streaming_controlled` for library callers needing progress
+  callbacks and `AtomicBool` cancellation.
+- **`decode::pipeline`:** shared by `audit`, `unpack`, and `--verify`. Validates
+  the file via `ldsa_core::stream::plan_file`, feeds N parallel decode workers
+  through a credit window, and drains frames in strict order through a
+  `BTreeMap` collector — eliminating head-of-line worker stalls while keeping
+  RSS bounded. `--verify` decodes the written temp file, byte-compares every
+  frame and attached tag against the source DSF, and checks `HASH` before
+  atomic commit.
+
+`cargo test --release` verifies cross-decode parity, 1t/6t/scalar byte equality,
+zero-probability clamping, bounded progress/cancellation, and tagged verify
+round-trips. Two `cargo-fuzz` targets (`differential` and `decode_differential`)
+fuzz SIMD-vs-scalar parity continuously in CI.
 
 <details>
-<summary>Diagnostic environment switches</summary>
+<summary><strong>Diagnostic environment switches</strong> (kernel A/B measurement only)</summary>
 
-These exist to A/B the kernels on a given CPU, not as tuning knobs. Unset means
-“pick the best path this CPU reports”; every forced path still checks the CPU
-and falls back rather than executing an illegal instruction.
+Unset selects the fastest supported path for the host CPU; forced paths still
+check CPU features and fall back safely rather than executing illegal
+instructions. None of them change the output bytes.
 
-| variable | values | effect |
+| Variable | Values | Effect |
 |---|---|---|
-| `LDSA_LPC_SIMD` | `off`, `popcnt`, `avx2` | force the LPC pair-count kernel |
-| `LDSA_PRED_SIMD` | `off`, `scalar`, `branched`, `avx2` | force the prediction loop; `branched` is the pre-2026 scalar baseline kept for measurement |
-| `LDSA_PRED_TILE` | `0` | select the whole-plane path instead of the tiled one |
-
-None of them change the bytes written — only the time to write them.
+| `LDSA_LPC_SIMD` | `off`, `popcnt`, `avx2` | Force the LPC pair-count kernel |
+| `LDSA_PRED_SIMD` | `off`, `scalar`, `branched`, `avx2` | Force the prediction loop (`branched` is the pre-2026 scalar baseline) |
+| `LDSA_PRED_TILE` | `0` | Select the whole-plane path instead of the tiled path |
 
 </details>
 
+---
+
 ## Licensing
 
-**GPL-3.0-only**, with a commercial licence for closed-source embedding — see
-[`COMMERCIAL.md`](COMMERCIAL.md). The commercial licence buys the right to link
-this crate into a closed-source product without applying the GPL to that product.
-It is not required to read, write, benchmark or redistribute LDSA files, and it
-does not change the encoded bytes. The permissive core remains a complete
-decoder; nothing GPL is required to read an LDSA file.
+**GPL-3.0-only** ([`LICENSE-GPL-3.0`](LICENSE-GPL-3.0)), with a **commercial
+licence** available for closed-source embedding — see
+[`COMMERCIAL.md`](COMMERCIAL.md).
 
-Release notes: [`docs/RELEASE-NOTES-0.14.1.md`](docs/RELEASE-NOTES-0.14.1.md).
+`ldsa-fast` is a speed product, not a format lock-in: it depends on `ldsa-core`
+and never the reverse. Reading, verifying, or writing compliant LDSA files never
+requires `ldsa-fast`, and a reader cannot tell whether a file was encoded by
+`ldsa-fast` or the MIT/Apache-2.0 reference core.
+
+- Core specification, vectors, and reference codec:
+  <https://github.com/MarcusBrammeier/ldsa>
+- Release notes: [`docs/RELEASE-NOTES-0.14.1.md`](docs/RELEASE-NOTES-0.14.1.md)
