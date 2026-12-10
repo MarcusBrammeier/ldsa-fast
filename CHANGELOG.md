@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.1 — 2026-12-10
+
+Patch release. Requires `ldsa-core` 0.14.1; encoder output and wire unchanged.
+
+- `unpack --threads` is validated as 1..=64 instead of silently clamping
+  (0.14.0 rejected 0 and >64 on `encode`/`audit` but not `unpack`).
+- `verify` returns the worker's error message once; the `frame N: frame N:`
+  double prefix is gone.
+
 ## 0.14.0 — 2026-12-10
 
 Requires `ldsa-core` 0.14.0 (LDSAM v3). The container wire and encoder output
