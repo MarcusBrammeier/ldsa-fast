@@ -13,7 +13,7 @@ notices are retained.
 
 ## `ldsa-fast` — GPL-3.0-only, or commercial
 
-`ldsa-fast` is the AVX2/NEON + multi-threaded encoder. It is publicly available
+`ldsa-fast` is the AVX2/NEON encoder plus the threaded `audit`/`unpack` reader. It is publicly available
 under **GPL-3.0-only**, so you can read it, build it, benchmark it, and ship it
 inside anything that is itself GPL-3.0-compatible.
 

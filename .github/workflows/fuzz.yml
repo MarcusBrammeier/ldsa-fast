@@ -6,6 +6,12 @@ on:
   schedule:
     - cron: "0 4 * * *"
 
+# One run per ref: pushing main and its tag used to start two identical
+# 45-minute fuzz jobs at once. Scheduled runs are never cancelled.
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

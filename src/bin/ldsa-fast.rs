@@ -124,7 +124,11 @@ fn audit_cmd(argv: &[String]) {
         sb.channels, sb.sample_rate_hz, rep.frames, sb.payload_bytes
     );
     let bad = rep.bad as usize;
-    println!("  frames     {} ok, {} bad", rep.frames as usize - bad, bad);
+    println!(
+        "  frames     {} ok, {} bad",
+        (rep.frames as usize).saturating_sub(bad),
+        bad
+    );
     let mut hash_ok = true;
     if bad == 0 {
         if let Some(want) = rep.want {
@@ -177,6 +181,9 @@ fn unpack_cmd(argv: &[String]) {
     let (Some(input), Some(output)) = (positional.first(), positional.get(1)) else {
         die(USAGE)
     };
+    if positional.len() > 2 {
+        die("unexpected argument");
+    }
     let frames = ldsa_fast::decode::unpack(input, output, threads, dff)
         .unwrap_or_else(|e| die(&format!("{output}: {e}")));
     if dff {

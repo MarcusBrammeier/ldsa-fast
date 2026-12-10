@@ -3,9 +3,9 @@
 [![ci](https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml/badge.svg)](https://github.com/MarcusBrammeier/ldsa-fast/actions/workflows/ci.yml)
 [![crates.io](https://img.shields.io/crates/v/ldsa-fast.svg)](https://crates.io/crates/ldsa-fast)
 [![docs.rs](https://docs.rs/ldsa-fast/badge.svg)](https://docs.rs/ldsa-fast)
-[![license](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+[![license](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE-GPL-3.0)
 
-Accelerated FIR encoder kernel and full-container `.ldsa` writer.
+Accelerated FIR encoder and threaded `audit`/`unpack` for the LDSA container.
 
 **Licence: GPL-3.0-only**, with a commercial licence available for closed-source
 embedding — see `COMMERCIAL.md`. It depends on
@@ -101,4 +101,4 @@ and falls back rather than executing an illegal instruction.
 
 None of them change the bytes written — only the time to write them.
 
-Release notes: `docs/RELEASE-NOTES-0.13.0.md`.
+Release notes: `docs/RELEASE-NOTES-0.13.1.md`.

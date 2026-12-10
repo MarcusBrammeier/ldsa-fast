@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.13.1 — 2026-12-10
+
+- **`ldsa-fast audit` no longer underflows its frame counter.** A reader-level
+  error (bad layout, oversized span, truncated read) is reported as the
+  `u64::MAX` sentinel and counted as `bad` without counting a frame, so
+  `frames - bad` panicked in debug and wrapped to 18446744073709551615 in
+  release. The count now uses `saturating_sub`. `ldsa audit` gets the same
+  defensive change.
+- **`ldsa-fast unpack` rejects extra positional arguments** instead of ignoring
+  them.
+- Docs/manifests: README licence badge points at `LICENSE-GPL-3.0` (was a 404);
+  description, `Cargo.toml` dependency comment, `COMMERCIAL.md` and README
+  subtitle now say encoder **and** threaded `audit`/`unpack`; benchmark version
+  range covers 0.13.x.
+- `fuzz.yml` has a `concurrency` group, so pushing `main` and its tag no longer
+  starts two identical 45-minute fuzz runs.
+
 ## 0.13.0 — 2026-12-10
 
 Encoder and wire unchanged. Adds the threaded reader that moved out of the

@@ -1,4 +1,4 @@
-# ldsa-fast benchmarks — 0.9.x–0.12.x
+# ldsa-fast benchmarks — 0.9.x–0.13.x
 
 Measured 2026-12-07/08 against release-mode binaries of the 0.9.0 codec
 (2026-12-07 15:50); the codec is unchanged in 0.9.1. Host: six-core Intel Core
@@ -6,7 +6,7 @@ i5-9500 @ 3.00 GHz, 10 GiB RAM, Linux. Corpus: 184 DSF files scanned, **183
 valid** — 13.98 h of DSD, 57,945 MB uncompressed. One truncated source is
 rejected in every configuration; the tables count the 183 valid tracks.
 
-0.10.x–0.12.x change the container reader, verification and the temp-file/CLI
+0.10.x–0.13.x change the container reader, verification and the temp-file/CLI
 plumbing, not the encoder kernel; this is the last full-corpus sweep and it
 still describes the encoder. A 0.10.0 parity/throughput check on a 16.78 MB fixture is in the
 v0.10.0 independent audit report.

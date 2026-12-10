@@ -1,9 +1,9 @@
 [package]
 name = "ldsa-fast"
-version = "0.13.0"
+version = "0.13.1"
 edition = "2021"
 rust-version = "1.87"
-description = "Fast SIMD (AVX2/NEON) and multi-threaded FIR encoder for the LDSA container"
+description = "Fast SIMD (AVX2/NEON) FIR encoder plus threaded audit/unpack for the LDSA container"
 license = "GPL-3.0-only"
 repository = "https://github.com/MarcusBrammeier/ldsa-fast"
 documentation = "https://docs.rs/ldsa-fast"
@@ -13,9 +13,9 @@ categories = ["multimedia::audio", "multimedia::encoding"]
 exclude = [".cargo"]
 
 [dependencies]
-# Encoding does not use the reader, so the caret range is safe; 0.12.0 is the
-# matching release and the one that fixes revision-1 reads for the core CLI.
-ldsa-core = "0.13.0"
+# The decode paths use ldsa_core::stream and ldsa_core::frame, so the range
+# must track the core that introduced them (0.13.0+).
+ldsa-core = "0.13.1"
 
 [features]
 # The benchmark harness is a development tool; `cargo install ldsa-fast` must
