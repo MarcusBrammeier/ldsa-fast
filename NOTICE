@@ -1,0 +1,25 @@
+LDSA — accelerated encoder (ldsa-fast)
+Copyright (c) 2026 Marcus Brammeier
+
+Licensing
+---------
+`ldsa-fast` is licensed GPL-3.0-only (see LICENSE-GPL-3.0). A commercial licence
+is available for linking the crate into a closed-source product without placing
+that product under the GPL; see COMMERCIAL.md. The commercial licence buys the
+right to link and nothing else: the output bytes are identical to the scalar
+reference encoder by design.
+
+This crate depends on `ldsa-core`, which is MIT OR Apache-2.0 and lives in its
+own repository. The MIT and Apache-2.0 licence texts and the core `NOTICE` are
+reproduced under `licenses/ldsa-core/` so binary redistributors can carry them.
+The dependency is one-way: `ldsa-fast` depends on `ldsa-core`, never the reverse.
+The wire format has one implementation, and it is the permissive core.
+
+The specification text (`spec/SPEC.md` in the core repository) is licensed
+CC BY 4.0; the conformance vectors are CC0 1.0. No trademark licence is granted
+by the GPL, the commercial licence or the specification licence; the name LDSA
+is a project identifier and the terms are in the core repository's TRADEMARK.md.
+The name is not registered.
+
+This crate has no runtime dependencies outside `ldsa-core` and the Rust
+standard library.

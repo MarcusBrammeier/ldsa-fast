@@ -1,0 +1,84 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MarcusBrammeier/ldsa
+          path: ldsa-core-repo
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Resolve the local core
+        run: cargo update -p ldsa-core --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'
+      - name: Vendored core notices match
+        run: |
+          diff -u ldsa-core-repo/NOTICE licenses/ldsa-core/NOTICE
+          diff -u ldsa-core-repo/LICENSE-MIT licenses/ldsa-core/LICENSE-MIT
+          diff -u ldsa-core-repo/LICENSE-APACHE licenses/ldsa-core/LICENSE-APACHE
+      - name: Version strings agree
+        run: |
+          set -euo pipefail
+          fast=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          grep -q "RELEASE-NOTES-$fast.md" README.md
+          test -f "docs/RELEASE-NOTES-$fast.md"
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --all-targets --features bench --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"' -- -D warnings
+      - name: Test (release)
+        run: cargo test --release --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'
+      - name: Test (debug, overflow checks)
+        run: cargo test --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'
+      - name: Benchmark binary builds
+        run: cargo build --release --features bench --bin ldsa-fast-bench --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'
+      # `cargo publish --dry-run` is a release gate: it resolves ldsa-core
+      # against the registry, so it can only pass after ldsa-core 0.11.0 is
+      # published. Keep it out of PR CI.
+
+  published-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      # Every other job patches in ldsa-core from main. This one resolves the
+      # committed lock against crates.io, which is what `cargo install
+      # ldsa-fast` actually does.
+      - name: Test against the published core
+        run: cargo test --release --locked
+
+  cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MarcusBrammeier/ldsa
+          path: ldsa-core-repo
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve the local core
+        run: cargo update -p ldsa-core --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'
+      - name: Test (release)
+        run: cargo test --release --config 'patch.crates-io.ldsa-core.path="ldsa-core-repo/crates/ldsa-core"'

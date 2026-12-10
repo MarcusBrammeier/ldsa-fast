@@ -1,0 +1,30 @@
+[package]
+name = "ldsa-fast-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+ldsa-core = "0.12.0"
+ldsa-fast = { path = ".." }
+
+[[bin]]
+name = "differential"
+path = "fuzz_targets/differential.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "decode_differential"
+path = "fuzz_targets/decode_differential.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]
+members = ["."]

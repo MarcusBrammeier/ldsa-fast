@@ -1,0 +1,72 @@
+# Changelog
+
+## 0.13.0 — 2026-12-10
+
+Encoder and wire unchanged. Adds the threaded reader that moved out of the
+permissive CLI.
+
+- New `ldsa-fast audit` and `ldsa-fast unpack` subcommands (DSF or `--dff`).
+  Same strict preamble (`ldsa_core::stream::plan_file`) and decoder as the
+  reference CLI; only `--threads` differs.
+- Public `decode` module (`audit`, `unpack`, `AuditReport`).
+- Requires `ldsa-core` 0.13.0 for `ldsa_core::stream`.
+- Measured on four DSD64 tracks (637 MB): `audit` 12.69 → 62.03 MB/s,
+  `unpack` 12.70 → 69.43 MB/s from one to six workers.
+
+## 0.12.1 — 2026-12-10
+
+- Clamp zero probability bytes in `p11` and every fused encode entry point; a
+  hand-built `FirModel` with a zero entry no longer hangs. Covered by a unit
+  test.
+- `encode_fir_with_stride` runs `validate` and refuses an inconsistent
+  `Container` instead of writing it.
+- Windows: the streaming encoder replaces an existing output file; it used to
+  fail the rename and delete the finished temp file.
+- CI fuzz runs the `decode_differential` target.
+- `fast_bench` stops the clock before decode/verify, so the scaling figure is
+  like-for-like.
+- Docs/manifest: README badges, temp-file name and `LDSA_PRED_SIMD` values,
+  docs.rs homepage, public `PROBS_STRIDE` (rustdoc link), benchmark version
+  range.
+- Windows release archives are `.zip`; added a Code of Conduct and a pull
+  request template; repository topics and homepage are set.
+
+## 0.12.0 — 2026-12-10
+
+Encoder and wire unchanged. Adds a tag-triggered multi-platform release
+workflow with checksums and provenance, a docs.rs example, and encoder-side
+security reporting through this repository.
+
+## 0.11.1 — 2026-12-10
+
+- **Verification.** The streaming verifier compares superblock metadata, the
+  `LEND` footer and the source metadata against the encoded audio, not just
+  frame payloads.
+- **Fuzzing.** The differential target builds valid `Container`s from fuzzer
+  bytes, so the SIMD kernels actually run; a second target decodes and
+  re-encodes the core conformance vectors.
+- **Bounds.** `frame_bytes` above 65,536 is refused before encoding, and
+  index/tag offset conversions are checked on 32-bit targets.
+
+## 0.11.0 — 2026-12-09
+
+First public release after the repository history reset. Built against
+`ldsa-core` 0.11.0 (caret `0.11.x`). The audio wire is unchanged; this crate
+adds no format of its own and writes the same bytes as the scalar core.
+
+- **Temp file scoping.** Output goes to `OUT.<pid>.<nanos>.tmp` and is renamed
+  only on success, so concurrent encodes cannot clobber each other and a failed
+  encode leaves no partial output.
+- **Source guard.** The input/output comparison canonicalises both paths, so a
+  relative spelling or a symlink to the source is rejected.
+- **`--threads`** is clamped to 1..=64, matching `ldsa`.
+- **`LDSA_PRED_SIMD=off|scalar|branched`** is honoured by the fused encoder
+  path, not only by `predict_bins`.
+- **Benchmark binary** is behind the `bench` feature, so `cargo install
+  ldsa-fast` installs only `ldsa-fast`.
+- **Packaging:** publish `ldsa-core` 0.11.0 first. 0.10.0 was yanked; 0.11.0
+  attaches the Linux gnu/musl tarballs and `SHA256SUMS`.
+
+## 0.10.0 — yanked
+
+Never published as a working release; see `ldsa` 0.11.0 release notes.

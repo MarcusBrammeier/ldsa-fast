@@ -1,0 +1,8 @@
+/target
+
+# Local-only patch directory; never committed. The crate resolves ldsa-core
+# from crates.io, and Cargo.lock records that registry source.
+/.cargo/
+/dist
+/fuzz/target
+

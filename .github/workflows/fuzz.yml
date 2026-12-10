@@ -1,0 +1,45 @@
+name: fuzz
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "0 4 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  differential:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MarcusBrammeier/ldsa
+          path: ldsa-core-repo
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/cargo-fuzz
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-fuzz-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: cargo-fuzz-${{ runner.os }}-
+      - name: Install cargo-fuzz
+        run: command -v cargo-fuzz >/dev/null || cargo install cargo-fuzz --locked
+      - name: Resolve the local core
+        working-directory: fuzz
+        run: cargo update --config 'patch.crates-io.ldsa-core.path="../ldsa-core-repo/crates/ldsa-core"'
+      - name: Differential fuzz
+        working-directory: fuzz
+        run: cargo +nightly fuzz run differential -- -runs=${{ github.event_name == 'schedule' && 50000 || 5000 }}
+      - name: Differential decode fuzz
+        working-directory: fuzz
+        run: cargo +nightly fuzz run decode_differential -- -runs=${{ github.event_name == 'schedule' && 50000 || 5000 }}
