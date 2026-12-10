@@ -97,4 +97,4 @@ and falls back rather than executing an illegal instruction.
 
 None of them change the bytes written — only the time to write them.
 
-Release notes: `docs/RELEASE-NOTES-0.13.1.md`.
+Release notes: `docs/RELEASE-NOTES-0.14.0.md`.

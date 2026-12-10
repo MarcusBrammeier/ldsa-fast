@@ -4,13 +4,13 @@ version = 4
 
 [[package]]
 name = "ldsa-core"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b323637f2aadd9af9d76db39bb56383689dc3b658eb32068e432e3e21066170"
+checksum = "e3953c4c7d6f0baa940a2e70fb0432ff41385d8c37174052279ec3814136ce44"
 
 [[package]]
 name = "ldsa-fast"
-version = "0.13.1"
+version = "0.14.0"
 dependencies = [
  "ldsa-core",
 ]

@@ -138,7 +138,7 @@ pub fn encode_fir(container: &Container, jobs: usize) -> Vec<u8> {
 }
 
 /// [`encode_fir`] with an explicit probability-sampling stride. The default is
-/// [`PROBS_STRIDE`], which is what makes the output byte-identical to the core's
+/// `PROBS_STRIDE`, which is what makes the output byte-identical to the core's
 /// default; a different stride matches the core only at the same setting.
 ///
 /// Panics if `container` fails [`validate`]: a hand-built container with
@@ -637,7 +637,7 @@ pub fn verify_stream(input: &str, output: &str) -> Result<(), String> {
 
 /// [`verify_stream`] with the archive frames decoded on `threads` workers.
 ///
-/// The archive is planned and decoded by [`crate::decode::pipeline`], the same
+/// The archive is planned and decoded by `crate::decode::pipeline`, the same
 /// ordered reader `ldsa-fast audit`/`unpack` use: `plan_file` validates the
 /// superblock, index, `EXTB` and `LEND`; a credit-bounded reader feeds `threads`
 /// decode workers; the collector releases frames in order and compares each one
