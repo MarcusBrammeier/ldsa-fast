@@ -47,7 +47,7 @@ struct Job {
     image: Vec<u8>,
 }
 
-enum Got {
+pub(crate) enum Got {
     Ok { seq: u64, payload: Vec<Vec<u8>> },
     Err { seq: u64, msg: String },
 }
@@ -212,7 +212,7 @@ fn workers(
 
 /// Build the pipeline for one file. Returns the plan (the caller needs the
 /// superblock) plus the ordered stream of decoded payloads.
-fn pipeline(
+pub(crate) fn pipeline(
     path: &str,
     threads: usize,
 ) -> Result<(StreamPlan, Box<dyn FnMut() -> Option<Got>>), String> {

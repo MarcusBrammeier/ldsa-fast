@@ -16,15 +16,11 @@ use ldsa_core::dsf::DsfStream;
 use ldsa_core::fir::FirModel;
 use ldsa_core::format::{
     disparity, frame_image, superblock_crc, validate, Container, Frame, Superblock,
-    FLAG_BLOB_LEN32, FLAG_FIR, FLAG_FOOTER, FLAG_PAYLOAD_CODEC, MAGIC, SUPERBLOCK_LEN,
-    VERSION_MAJOR, VERSION_MINOR,
+    FLAG_BLOB_LEN32, FLAG_FIR, FLAG_PAYLOAD_CODEC, MAGIC, SUPERBLOCK_LEN, VERSION_MAJOR,
+    VERSION_MINOR,
 };
-use ldsa_core::frame::{FrameLayout, FrameReader};
-use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
-
-/// One verifier frame result: `(header index, payload)` or `(frame, error)`.
-type VerifyItem = Result<(u64, Vec<Vec<u8>>), (u64, String)>;
 
 /// Result of a streaming fast encode.
 #[derive(Clone, Debug)]
@@ -627,169 +623,22 @@ pub fn read_dsf_tag(path: &str) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// One verifier worker: decode a contiguous frame range from its own file
-/// handle and send `(header index, payload)` in order.
-fn verify_worker(
-    output: &str,
-    sb: Superblock,
-    layout: FrameLayout,
-    start: u64,
-    end: u64,
-    tx: std::sync::mpsc::SyncSender<VerifyItem>,
-) {
-    let f = match std::fs::File::open(output) {
-        Ok(f) => f,
-        Err(e) => {
-            let _ = tx.send(Err((start, e.to_string())));
-            return;
-        }
-    };
-    let mut reader = match FrameReader::new(BufReader::new(f), sb, None, layout) {
-        Ok(r) => r,
-        Err(e) => {
-            let _ = tx.send(Err((start, e.to_string())));
-            return;
-        }
-    };
-    if let Err(e) = reader.seek_to(start) {
-        let _ = tx.send(Err((start, e.to_string())));
-        return;
-    }
-    for k in start..end {
-        match reader.next() {
-            Some(Ok(frame)) => {
-                if tx.send(Ok((frame.index as u64, frame.payload))).is_err() {
-                    return;
-                }
-            }
-            Some(Err(e)) => {
-                let _ = tx.send(Err((k, e.to_string())));
-                return;
-            }
-            None => {
-                let _ = tx.send(Err((k, "output ends early".into())));
-                return;
-            }
-        }
-    }
-}
-
-/// Verify an `ldsa-fast` output without loading it: frame CRC, payload equality
-/// against a streaming `DsfStream`, and the canonical `HASH` chunk.
 pub fn verify_stream(input: &str, output: &str) -> Result<(), String> {
     verify_stream_parallel(input, output, 1)
 }
 
-/// Check the parts of the container that frame comparison cannot see: the
-/// source tag, the `LEND` footer, and (below) the superblock metadata.
-fn verify_output_tail(
-    input: &str,
-    output: &str,
-    f: &mut std::fs::File,
-    len: u64,
-    sb: &Superblock,
-) -> Result<(), String> {
-    let src_tag = read_dsf_tag(input)?;
-    let out_tag = ldsa_core::format::read_chunk_file(output, *ldsa_core::format::META_FOURCC)?
-        .unwrap_or_default();
-    if src_tag != out_tag {
-        return Err(format!(
-            "output metadata differs from the source ({} vs {} bytes)",
-            out_tag.len(),
-            src_tag.len()
-        ));
-    }
-    if sb.flags & FLAG_FOOTER == 0 {
-        return Ok(());
-    }
-    let at = len
-        .checked_sub(32)
-        .ok_or("footer flag set but the file is too short")?;
-    if at < SUPERBLOCK_LEN as u64 {
-        return Err("footer flag set but the file is too short".into());
-    }
-    f.seek(SeekFrom::Start(at)).map_err(|e| e.to_string())?;
-    let mut foot = [0u8; 32];
-    f.read_exact(&mut foot).map_err(|e| e.to_string())?;
-    if &foot[0..4] != b"LEND" {
-        return Err("footer magic missing".into());
-    }
-    if foot[28..32] != [0u8; 4] {
-        return Err("footer reserved bytes are not zero".into());
-    }
-    if u64::from_le_bytes(foot[4..12].try_into().unwrap()) != sb.frame_count {
-        return Err("footer frame count differs from the header".into());
-    }
-    if u64::from_le_bytes(foot[12..20].try_into().unwrap()) != sb.total_bits_per_channel {
-        return Err("footer bit count differs from the header".into());
-    }
-    let want = u64::from_le_bytes(foot[20..28].try_into().unwrap());
-    let mut crc = ldsa_core::format::Crc64::new();
-    f.seek(SeekFrom::Start(SUPERBLOCK_LEN as u64))
-        .map_err(|e| e.to_string())?;
-    let mut left = at - SUPERBLOCK_LEN as u64;
-    let mut buf = vec![0u8; 1 << 20];
-    while left > 0 {
-        let n = left.min(buf.len() as u64) as usize;
-        f.read_exact(&mut buf[..n]).map_err(|e| e.to_string())?;
-        crc.update(&buf[..n]);
-        left -= n as u64;
-    }
-    if crc.finish() != want {
-        return Err("footer stream digest mismatch".into());
-    }
-    Ok(())
-}
-
 /// [`verify_stream`] with the archive frames decoded on `threads` workers.
-/// Each worker owns a contiguous frame range and its own `FrameReader`; the
-/// collector reads the source in order and compares, so memory stays bounded.
+///
+/// The archive is planned and decoded by [`crate::decode::pipeline`], the same
+/// ordered reader `ldsa-fast audit`/`unpack` use: `plan_file` validates the
+/// superblock, index, `EXTB` and `LEND`; a credit-bounded reader feeds `threads`
+/// decode workers; the collector releases frames in order and compares each one
+/// against the source DSF. Memory stays `O(threads)`, not `O(file)`.
 pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Result<(), String> {
-    let threads = threads.clamp(1, 64);
-    let mut f = std::fs::File::open(output).map_err(|e| format!("{output}: {e}"))?;
-    let len = f.metadata().map_err(|e| e.to_string())?.len();
-    let mut head = [0u8; 64];
-    f.read_exact(&mut head).map_err(|e| e.to_string())?;
-    let sb = ldsa_core::format::decode_header(&head)?;
-    verify_output_tail(input, output, &mut f, len, &sb)?;
-    let footer = sb.flags & ldsa_core::format::FLAG_FOOTER != 0;
-    let ext_at = if sb.flags & ldsa_core::format::FLAG_EXTENSIONS != 0 {
-        Some(u64::from_le_bytes(head[52..60].try_into().unwrap()))
-    } else {
-        None
-    };
-    let mut index = Vec::new();
-    if ldsa_core::format::is_compressed(&sb) {
-        let bytes = sb
-            .frame_count
-            .checked_mul(8)
-            .ok_or("frame index size overflows")?;
-        if sb
-            .index_offset
-            .checked_add(bytes)
-            .map(|n| n > len)
-            .unwrap_or(true)
-        {
-            return Err("frame index runs past the file".into());
-        }
-        f.seek(SeekFrom::Start(sb.index_offset))
-            .map_err(|e| e.to_string())?;
-        let mut raw = vec![
-            0u8;
-            usize::try_from(bytes)
-                .map_err(|_| "frame index does not fit this platform")?
-        ];
-        f.read_exact(&mut raw).map_err(|e| e.to_string())?;
-        index = raw
-            .chunks_exact(8)
-            .map(|c| u64::from_le_bytes(c.try_into().unwrap()))
-            .collect();
-    }
-    if sb.flags & ldsa_core::format::FLAG_PRIORS != 0 {
-        return Err("fast verification does not carry a PRIO table".into());
-    }
-    let layout = FrameLayout::from_parts(len, &sb, ext_at, &index).map_err(|e| e.to_string())?;
+    let (plan, mut next) = crate::decode::pipeline(output, threads)?;
     let mut src = DsfStream::open(input)?;
+    let sb = &plan.sb;
+
     let expected_layout = {
         let default = ldsa_core::dsf::default_channel_type(src.channels).unwrap_or(0) as u8;
         if src.channel_type as u8 != default {
@@ -825,108 +674,53 @@ pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Resu
             sb.channel_layout, expected_layout
         ));
     }
-    let pb = sb.payload_bytes as usize;
-    let mut hasher = AudioHasher::new(src.bits_per_channel, src.channels, src.bit_order);
 
-    if threads == 1 {
-        let mut reader = FrameReader::new(BufReader::new(f), sb.clone(), None, layout)
-            .map_err(|e| e.to_string())?;
-        let mut n = 0u64;
-        while let Some(payload) = src.next_frame(pb)? {
-            hasher.push_frame(&payload);
-            let got = reader
-                .next()
-                .ok_or_else(|| format!("output ends at frame {n}"))?
-                .map_err(|e| format!("frame {n}: {e}"))?;
-            if u64::from(got.index) != n || got.payload != payload {
-                return Err(format!("frame {n} payload differs"));
-            }
-            n += 1;
-        }
-        if reader.next().is_some() {
-            return Err("output has frames the source does not".into());
-        }
-    } else {
-        drop(f);
-        let frame_count = sb.frame_count;
-        let chunk = frame_count.div_ceil(threads as u64);
-        std::thread::scope(|scope| -> Result<(), String> {
-            let mut workers: Vec<(std::sync::mpsc::Receiver<VerifyItem>, u64, u64)> =
-                Vec::with_capacity(threads);
-            for t in 0..threads {
-                let start = t as u64 * chunk;
-                let end = ((t as u64 + 1) * chunk).min(frame_count);
-                if start >= end {
-                    continue;
-                }
-                let (tx, rx) = std::sync::mpsc::sync_channel::<VerifyItem>(2);
-                let out = output.to_string();
-                let sb = sb.clone();
-                let layout = layout.clone();
-                scope.spawn(move || verify_worker(&out, sb, layout, start, end, tx));
-                workers.push((rx, start, end));
-            }
-            for (rx, start, end) in workers {
-                for k in start..end {
-                    let item = rx
-                        .recv()
-                        .map_err(|_| format!("verifier stopped at frame {k}"))?;
-                    let (idx, payload) = match item {
-                        Ok(v) => v,
-                        Err((k, e)) => return Err(format!("frame {k}: {e}")),
-                    };
-                    if idx != k {
-                        return Err(format!("frame {k}: worker returned {idx}"));
-                    }
-                    let src_payload = src.next_frame(pb)?.ok_or_else(|| {
-                        format!("output has frames the source does not (frame {k})")
-                    })?;
-                    hasher.push_frame(&src_payload);
-                    if payload != src_payload {
-                        return Err(format!("frame {k} payload differs"));
-                    }
-                }
-            }
-            if src.next_frame(pb)?.is_some() {
-                return Err("source has frames the output does not".into());
-            }
-            Ok(())
-        })?;
-    }
-
-    let digest = hasher.finish();
-    let ext_at = ext_at.ok_or("output has no extension block for HASH")?;
-    // Bound the tail before allocating: `ext_at` is a file field, and reading to
-    // EOF from it pulled a whole multi-gigabyte archive into RAM.
-    let tail_len = len
-        .checked_sub(ext_at)
-        .ok_or("extension pointer is past the end of the file")?;
-    let cap = 12u64
-        + ldsa_core::format::EXT_MAX as u64
-        + if footer {
-            ldsa_core::format::FOOTER_LEN as u64
-        } else {
-            0
-        };
-    if tail_len > cap {
+    // The tag is a streamed range in both files; compare the bytes once.
+    let src_tag = read_dsf_tag(input)?;
+    let out_tag = ldsa_core::format::read_chunk_file(output, *ldsa_core::format::META_FOURCC)?
+        .unwrap_or_default();
+    if src_tag != out_tag {
         return Err(format!(
-            "extension tail is {tail_len} bytes; the spec caps it at {cap}"
+            "output metadata differs from the source ({} vs {} bytes)",
+            out_tag.len(),
+            src_tag.len()
         ));
     }
-    let mut f = std::fs::File::open(output).map_err(|e| format!("{output}: {e}"))?;
-    f.seek(SeekFrom::Start(ext_at)).map_err(|e| e.to_string())?;
-    let mut tail = Vec::new();
-    (&mut f)
-        .take(cap)
-        .read_to_end(&mut tail)
-        .map_err(|e| e.to_string())?;
-    let want = chunk_body(&digest);
-    let got = ldsa_core::format::each_chunk(&tail, footer)?
-        .into_iter()
-        .find(|(fc, _)| fc == HASH_FOURCC)
-        .map(|(_, body)| body.to_vec())
-        .ok_or("output has no HASH chunk")?;
-    if got != want {
+
+    let pb = sb.payload_bytes as usize;
+    let mut hasher = AudioHasher::new(src.bits_per_channel, src.channels, src.bit_order);
+    let mut n = 0u64;
+    while let Some(got) = next() {
+        match got {
+            crate::decode::Got::Ok { seq, payload } => {
+                if seq != n {
+                    return Err(format!(
+                        "collector returned frame {seq} while expecting {n}"
+                    ));
+                }
+                let src_payload = src
+                    .next_frame(pb)?
+                    .ok_or_else(|| format!("output has frames the source does not (frame {n})"))?;
+                hasher.push_frame(&src_payload);
+                if payload != src_payload {
+                    return Err(format!("frame {n} payload differs"));
+                }
+                n += 1;
+            }
+            crate::decode::Got::Err { seq, msg } => {
+                return Err(if seq == u64::MAX {
+                    msg
+                } else {
+                    format!("frame {seq}: {msg}")
+                });
+            }
+        }
+    }
+    if src.next_frame(pb)?.is_some() {
+        return Err("source has frames the output does not".into());
+    }
+    let want = plan.hash.ok_or("output has no HASH chunk")?;
+    if hasher.finish() != want {
         return Err("canonical HASH differs".into());
     }
     Ok(())
