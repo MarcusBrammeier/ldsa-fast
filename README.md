@@ -5,6 +5,8 @@
 [![docs.rs](https://docs.rs/ldsa-fast/badge.svg)](https://docs.rs/ldsa-fast)
 [![license](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE-GPL-3.0)
 
+<img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/hero.png" alt="ldsa-fast — accelerated LDSA engine" width="100%">
+
 **The speed layer for LDSA.** AVX2/NEON FIR encoding and a threaded
 `audit`/`unpack` reader. Output is byte-identical to the scalar core; the bytes
 are defined by [`ldsa-core`](https://github.com/MarcusBrammeier/ldsa), not here.
