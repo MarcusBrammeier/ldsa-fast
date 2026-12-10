@@ -56,12 +56,10 @@ fn encode_cmd(argv: &[String]) {
     }
     let input = input.unwrap_or_else(|| die(USAGE));
     let output = output.unwrap_or_else(|| die(USAGE));
-    let threads = threads.clamp(1, 64);
+    let threads = checked_threads(threads);
 
     let t = Instant::now();
-    let src = std::fs::metadata(&input)
-        .map(|m| m.len() as usize)
-        .unwrap_or(0);
+    let src = std::fs::metadata(&input).map(|m| m.len()).unwrap_or(0);
     // With `--verify`, verify the temp file before it replaces `output`: the old
     // order renamed first, so a failed check left a knowingly corrupt archive at
     // the destination and destroyed whatever was there before.
@@ -114,7 +112,7 @@ fn audit_cmd(argv: &[String]) {
         }
     }
     let path = path.unwrap_or_else(|| die(USAGE));
-    let threads = threads.clamp(1, 64);
+    let threads = checked_threads(threads);
     let rep =
         ldsa_fast::decode::audit(&path, threads).unwrap_or_else(|e| die(&format!("{path}: {e}")));
     let sb = &rep.sb;
@@ -191,6 +189,13 @@ fn unpack_cmd(argv: &[String]) {
     } else {
         println!("{output}: {frames} frames");
     }
+}
+
+fn checked_threads(threads: usize) -> usize {
+    if !(1..=64).contains(&threads) {
+        die("--threads must be 1..=64");
+    }
+    threads
 }
 
 fn default_threads() -> usize {

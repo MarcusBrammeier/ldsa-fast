@@ -336,3 +336,47 @@ fn verify_rejects_lost_or_changed_metadata() {
     assert!(err.contains("metadata"), "{err}");
     let _ = std::fs::remove_file(out);
 }
+
+/// A source that carries a tag must verify cleanly end to end: the encoder
+/// copies the tag, and the verifier compares it byte for byte. Only the
+/// rejection cases existed before.
+#[test]
+fn verify_accepts_a_tagged_source() {
+    let tag = b"ID3\x04\x00\x00\x00\x00\x00\x00hermes-tag".to_vec();
+    let src = std::env::temp_dir().join(format!("ldsa-fast-tagdsf-{}.dsf", std::process::id()));
+    let out = std::env::temp_dir().join(format!("ldsa-fast-tagout-{}.ldsa", std::process::id()));
+    let _ = std::fs::remove_file(&src);
+    let _ = std::fs::remove_file(&out);
+    let mut w = ldsa_core::dsf::DsfWriter::create_with_tag(
+        src.to_str().unwrap(),
+        2_822_400,
+        2,
+        0,
+        4 * 4096 * 8,
+        2,
+        ldsa_core::format::TagSource::Slice(tag.clone()),
+    )
+    .expect("create tagged dsf");
+    for i in 0..4u8 {
+        let a: Vec<u8> = (0..4096).map(|k| (k as u8).wrapping_add(i)).collect();
+        let b: Vec<u8> = (0..4096).map(|k| (k as u8).wrapping_mul(7)).collect();
+        w.push_frame(&[a, b]).expect("push");
+    }
+    w.finish().expect("finish tagged dsf");
+
+    ldsa_fast::container::encode_fir_streaming_verified(
+        src.to_str().unwrap(),
+        out.to_str().unwrap(),
+        4,
+        4096,
+        16,
+    )
+    .expect("a tagged source must verify");
+    let got =
+        ldsa_core::format::read_chunk_file(out.to_str().unwrap(), *ldsa_core::format::META_FOURCC)
+            .expect("read chunk")
+            .expect("tag chunk present");
+    assert_eq!(got, tag, "tag was not carried or was changed");
+    let _ = std::fs::remove_file(src);
+    let _ = std::fs::remove_file(out);
+}

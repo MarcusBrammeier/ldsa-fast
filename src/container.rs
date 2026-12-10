@@ -635,7 +635,7 @@ pub fn verify_stream(input: &str, output: &str) -> Result<(), String> {
 /// decode workers; the collector releases frames in order and compares each one
 /// against the source DSF. Memory stays `O(threads)`, not `O(file)`.
 pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Result<(), String> {
-    let (plan, mut next) = crate::decode::pipeline(output, threads)?;
+    let (plan, mut frames) = crate::decode::pipeline(output, threads)?;
     let mut src = DsfStream::open(input)?;
     let sb = &plan.sb;
 
@@ -690,7 +690,7 @@ pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Resu
     let pb = sb.payload_bytes as usize;
     let mut hasher = AudioHasher::new(src.bits_per_channel, src.channels, src.bit_order);
     let mut n = 0u64;
-    while let Some(got) = next() {
+    while let Some(got) = frames.next() {
         match got {
             crate::decode::Got::Ok { seq, payload } => {
                 if seq != n {

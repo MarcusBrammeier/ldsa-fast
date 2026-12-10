@@ -52,6 +52,53 @@ pub(crate) enum Got {
     Err { seq: u64, msg: String },
 }
 
+/// Ordered frame stream from the pipeline.
+///
+/// Dropping it closes the channels and joins the reader thread, so an early
+/// `Err` in a caller can never leave a background thread holding the archive
+/// open. That matters on Windows, which cannot delete or rename a file another
+/// handle still has open — `--verify` removes its temp file right after a
+/// failed comparison.
+pub(crate) struct Frames {
+    iter: Option<Box<dyn FnMut() -> Option<Got>>>,
+    reader: Option<thread::JoinHandle<Result<(), String>>>,
+    done: bool,
+}
+
+impl Frames {
+    pub(crate) fn next(&mut self) -> Option<Got> {
+        if self.done {
+            return None;
+        }
+        if let Some(item) = self.iter.as_mut().and_then(|f| f()) {
+            return Some(item);
+        }
+        self.done = true;
+        // The collector saw `done_rx` close; a reader error is only visible on
+        // join, so surface it as the same sentinel the old closure used.
+        if let Some(h) = self.reader.take() {
+            if let Ok(Err(e)) = h.join() {
+                return Some(Got::Err {
+                    seq: u64::MAX,
+                    msg: e,
+                });
+            }
+        }
+        None
+    }
+}
+
+impl Drop for Frames {
+    fn drop(&mut self) {
+        // Close the channels first: dropping the iterator releases `done_rx`
+        // and the credit sender, which unblocks the workers and the reader.
+        self.iter = None;
+        if let Some(h) = self.reader.take() {
+            let _ = h.join();
+        }
+    }
+}
+
 /// A unique sibling of `out`. The writer goes here and is renamed only once it
 /// is complete, so a failed decode never touches an existing file at `out`.
 fn temp_output(out: &str) -> String {
@@ -212,10 +259,7 @@ fn workers(
 
 /// Build the pipeline for one file. Returns the plan (the caller needs the
 /// superblock) plus the ordered stream of decoded payloads.
-pub(crate) fn pipeline(
-    path: &str,
-    threads: usize,
-) -> Result<(StreamPlan, Box<dyn FnMut() -> Option<Got>>), String> {
+pub(crate) fn pipeline(path: &str, threads: usize) -> Result<(StreamPlan, Frames), String> {
     let plan = plan_file(path)?;
     let threads = threads.clamp(1, 64);
     let (job_tx, job_rx) = sync_channel::<Job>(threads * 2);
@@ -249,8 +293,6 @@ pub(crate) fn pipeline(
     let mut pending: BTreeMap<u64, Vec<Vec<u8>>> = BTreeMap::new();
     let mut bad: BTreeMap<u64, String> = BTreeMap::new();
     let mut next = 0u64;
-    let mut joined = false;
-    let mut reader = Some(reader);
     let iter = move || loop {
         if let Some(payload) = pending.remove(&next) {
             let seq = next;
@@ -281,33 +323,28 @@ pub(crate) fn pipeline(
                 }
                 bad.insert(seq, msg);
             }
-            Err(_) => {
-                if !joined {
-                    joined = true;
-                    if let Some(h) = reader.take() {
-                        if let Ok(Err(e)) = h.join() {
-                            return Some(Got::Err {
-                                seq: u64::MAX,
-                                msg: e,
-                            });
-                        }
-                    }
-                }
-                return None;
-            }
+            // The reader error, if any, surfaces in `Frames::next` on join.
+            Err(_) => return None,
         }
     };
-    Ok((plan, Box::new(iter)))
+    Ok((
+        plan,
+        Frames {
+            iter: Some(Box::new(iter)),
+            reader: Some(reader),
+            done: false,
+        },
+    ))
 }
 
 pub fn audit(path: &str, threads: usize) -> Result<AuditReport, String> {
-    let (plan, mut next) = pipeline(path, threads)?;
+    let (plan, mut stream) = pipeline(path, threads)?;
     let ch = plan.sb.channels as usize;
     let mut hasher = AudioHasher::new(plan.sb.total_bits_per_channel, ch, plan.sb.bit_order);
     let mut frames = 0u64;
     let mut bad = 0u64;
     let mut first_bad = None;
-    while let Some(got) = next() {
+    while let Some(got) = stream.next() {
         match got {
             Got::Ok { payload, .. } => {
                 frames += 1;
@@ -354,7 +391,7 @@ pub fn unpack(path: &str, out: &str, threads: usize, dff: bool) -> Result<u64, S
     if same_file(path, out) {
         return Err(format!("{out}: input and output are the same file"));
     }
-    let (plan, mut next) = pipeline(path, threads)?;
+    let (plan, mut stream) = pipeline(path, threads)?;
     let tmp = temp_output(out);
     let ch = plan.sb.channels as usize;
     let tag: TagSource = plan.tag.clone();
@@ -368,12 +405,12 @@ pub fn unpack(path: &str, out: &str, threads: usize, dff: bool) -> Result<u64, S
                     return Err(format!("{out}: {e}"));
                 }
             };
-            let mut frames = 0u64;
+            let mut n = 0u64;
             let mut first_err: Option<String> = None;
-            while let Some(got) = next() {
+            while let Some(got) = stream.next() {
                 match got {
                     Got::Ok { payload, .. } => {
-                        frames += 1;
+                        n += 1;
                         if first_err.is_none() {
                             if let Err(e) = writer.push_frame(&payload) {
                                 first_err = Some(e.to_string());
@@ -399,7 +436,7 @@ pub fn unpack(path: &str, out: &str, threads: usize, dff: bool) -> Result<u64, S
                 let _ = std::fs::remove_file(&tmp);
                 return Err(format!("{out}: {e}"));
             }
-            frames
+            n
         }};
     }
 
