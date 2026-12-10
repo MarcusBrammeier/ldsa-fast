@@ -57,7 +57,7 @@ dependencies = [
 name = "ldsa-core"
 version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2b323637f2aadd9af9d76db39bb56383689dc3b658eb32068e432e3e21066170"
+checksum = "8b2c8b6585a02b5a446b63416e0e34d5166b8ca485739726a56108d73e68b3ea"
 
 [[package]]
 name = "ldsa-fast"

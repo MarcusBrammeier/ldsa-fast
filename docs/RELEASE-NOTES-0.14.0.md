@@ -8,7 +8,7 @@ are unchanged.
 `verify_stream_parallel` reused the ordered `decode::pipeline` instead of its
 own per-worker `sync_channel(2)` queues. The old pool drained worker 0 to
 completion before polling worker 1, so 88-99% of frames serialized as the file
-grew. On the real 20-track corpus, `encode --verify` at six threads dropped
+grew. On the real 20-track corpus, `ldsa-fast --verify` at six threads dropped
 from 564.6 s to 184.7 s (3.06x, about 32 MB/s end-to-end), and verification now
 scales like `audit`.
 

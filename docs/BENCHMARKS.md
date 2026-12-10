@@ -25,8 +25,8 @@ and compare `ldsa-fast` against the scalar reference on the same machine.
 - 64 KiB frames (the default), one file at a time.
 - `ldsa-fast --threads 1` and `ldsa-fast --threads N`, default `--stride 16`.
 - WavPack, when used for comparison: `/usr/bin/wavpack` with
-  `-h -y -q -o <out>`; the one-thread column adds `--threads=1`, the
-  multi-thread column uses WavPack's default threading.
+  `-h -y -q -o <out>`. `sweep.sh` records WavPack's default threading; add
+  `--threads=1` by hand for a single-thread comparison.
 - **Tier 1** is pack -> unpack -> byte compare. The sweep reports the encode
   pass and the unpack+compare pass separately; the end-to-end wall time is
   their sum. **Tier 2** is encode only, then compared byte-for-byte against the

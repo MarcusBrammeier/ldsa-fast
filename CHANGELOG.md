@@ -17,7 +17,7 @@ are unchanged.
 - **`--verify` no longer serializes.** `verify_stream_parallel` reused the
   ordered `decode::pipeline` instead of its own per-worker `sync_channel(2)`
   pool, which drained worker 0 before touching worker 1. On the real corpus
-  `encode --verify` dropped from 564.6 s to 184.7 s at six threads (3.06x);
+  `ldsa-fast --verify` dropped from 564.6 s to 184.7 s at six threads (3.06x);
   verification now runs at the same scaling as `audit`.
 - **Reader/worker failures can no longer pass as CLEAN.** A panicking reader is
   surfaced as an error sentinel, and `audit` fails when the decoded frame count
