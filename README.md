@@ -56,10 +56,11 @@ output byte-identical to `ldsa pack`. Another stride is byte-identical to the
 core *at the same stride* and nothing else — it trades fit time for density, it
 does not change the wire.
 
-`--verify` decodes the temp file with the scalar core before the rename, using
-the same `--threads` count as the encode. Workers own contiguous frame ranges;
-the collector reads the source in order, so memory stays bounded. The output is
-never replaced by an unverified file.
+`--verify` decodes the temp file through the shared credit-bounded
+`decode::pipeline` before the rename, at the same `--threads` count as the
+encode. Workers decode in parallel; an ordered `BTreeMap` collector feeds the
+verifier one frame at a time, and the reader's credit window bounds memory. The
+output is never replaced by an unverified file.
 
 - `fir` — AVX2 `fit` / `pack_fused` on x86-64.
 - `fir` on aarch64 — NEON `pack_fused`: the 64-tap dot is 16 `vmlal_s16`
