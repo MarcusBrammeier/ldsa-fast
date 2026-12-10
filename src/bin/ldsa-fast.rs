@@ -182,6 +182,7 @@ fn unpack_cmd(argv: &[String]) {
     if positional.len() > 2 {
         die("unexpected argument");
     }
+    let threads = checked_threads(threads);
     let frames = ldsa_fast::decode::unpack(input, output, threads, dff)
         .unwrap_or_else(|e| die(&format!("{output}: {e}")));
     if dff {

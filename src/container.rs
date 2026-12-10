@@ -715,12 +715,10 @@ pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Resu
                 }
                 n += 1;
             }
-            crate::decode::Got::Err { seq, msg } => {
-                return Err(if seq == u64::MAX {
-                    msg
-                } else {
-                    format!("frame {seq}: {msg}")
-                });
+            crate::decode::Got::Err { msg, .. } => {
+                // Worker messages already name the frame; the sentinel is a
+                // reader-level error. Prefixing again gave "frame 0: frame 0:".
+                return Err(msg);
             }
         }
     }
