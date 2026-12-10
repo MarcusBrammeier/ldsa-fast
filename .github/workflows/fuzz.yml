@@ -6,8 +6,8 @@ on:
   schedule:
     - cron: "0 4 * * *"
 
-# One run per tree: pushing main and its tag started two identical 45-minute
-# fuzz jobs because the refs differ. Non-scheduled runs share a group, so the
+# One run per tree: pushing main and its tag started two identical fuzz jobs
+# because the refs differ. Non-scheduled runs share a group, so the
 # second cancels the first; scheduled runs get their own group and never cancel.
 concurrency:
   group: fuzz-${{ github.event_name == 'schedule' && github.run_id || (github.event_name == 'push' && 'push' || github.ref) }}
@@ -19,7 +19,11 @@ permissions:
 jobs:
   differential:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [differential, decode_differential]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,9 +48,6 @@ jobs:
       - name: Resolve the local core
         working-directory: fuzz
         run: cargo update --config 'patch.crates-io.ldsa-core.path="../ldsa-core-repo/crates/ldsa-core"'
-      - name: Differential fuzz
+      - name: Differential fuzz ${{ matrix.target }}
         working-directory: fuzz
-        run: cargo +nightly fuzz run differential -- -runs=${{ github.event_name == 'schedule' && 50000 || 5000 }}
-      - name: Differential decode fuzz
-        working-directory: fuzz
-        run: cargo +nightly fuzz run decode_differential -- -runs=${{ github.event_name == 'schedule' && 50000 || 5000 }}
+        run: cargo +nightly fuzz run ${{ matrix.target }} -- -runs=${{ github.event_name == 'schedule' && 50000 || 5000 }}
