@@ -27,8 +27,8 @@ permissive CLI.
   reference CLI; only `--threads` differs.
 - Public `decode` module (`audit`, `unpack`, `AuditReport`).
 - Requires `ldsa-core` 0.13.0 for `ldsa_core::stream`.
-- Measured on four DSD64 tracks (637 MB): `audit` 12.69 → 62.03 MB/s,
-  `unpack` 12.70 → 69.43 MB/s from one to six workers.
+- Threaded `audit`/`unpack` scale with `--threads`; benchmark results are not
+  published, run the harness locally.
 
 ## 0.12.1 — 2026-12-10
 

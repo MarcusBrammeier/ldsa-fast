@@ -46,21 +46,9 @@ core *at the same stride* and nothing else.
 
 ## Measured
 
-Corpus: 184 DSF files scanned, **183 valid** — 13.98 h of DSD, 57,945 MB
-uncompressed. 64 KiB frames; one truncated source is rejected. Full method and
-per-rate tables are in `docs/BENCHMARKS.md`.
-
-| config | ratio | encode throughput | DSD64 stereo real time | peak RSS |
-|---|---:|---:|---:|---:|
-| scalar `ldsa` 1t | 1.852× | 5.03 MB/s | 7.1× | 8 MB |
-| `ldsa-fast` 1t | 1.852× | 15.51 MB/s | 22.0× | 10 MB |
-| `ldsa-fast` 6t | 1.852× | 65.62 MB/s | 92.9× | 20 MB |
-| WavPack 5.8.1 `-h` 1t | 1.828× | 13.28 MB/s | 18.8× | 15 MB |
-| WavPack 5.8.1 `-h` mt | 1.827× | 36.79 MB/s | 52.1× | 17 MB |
-| tier 1 roundtrip, 6t | 1.852× | 64.82 MB/s roundtrip | 894 s wall | 20 MB |
-
-Density is not a paid tier: all LDSA rows share the same ratio. A commercial
-licence buys speed and the right to link into closed source, nothing else.
+Benchmark results are no longer published in this repository; they go stale
+with host, corpus and tool versions. Reproduce them with the benchmark harness
+on your own machine.
 
 ## Assets
 

@@ -46,8 +46,8 @@ cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
 `ldsa-fast audit` and `ldsa-fast unpack` are the threaded readers. They use the
 same strict preamble (`ldsa_core::stream::plan_file`) and the same frame decoder
 as the reference CLI, so they accept and reject exactly the same files; the only
-difference is `--threads`. On four DSD64 tracks (637 MB) the decode pass runs at
-12.7 MB/s with one worker and 62–69 MB/s with six.
+difference is `--threads`. Benchmark results are not published; run the shared
+`ldsa` benchmark harness on your own corpus.
 
 `--stride N` samples every Nth bit when fitting the 16 probabilities; the
 default is **16**, which is the core's default and the setting that makes the

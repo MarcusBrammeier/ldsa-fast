@@ -27,15 +27,9 @@ frames in index order to one hasher or one writer. Peak memory stays
 
 ## Measured
 
-Four DSD64 tracks (637 MB, 6-vCPU host):
-
-| pass | 1 worker | 6 workers | speed-up |
-|---|---:|---:|---:|
-| `audit` | 12.69 MB/s | 62.03 MB/s | 4.9× |
-| `unpack` | 12.70 MB/s | 69.43 MB/s | 5.5× |
-
-Both readers produce byte-identical output to `ldsa unpack` and to the source
-master, and both agree with it on `HASH`.
+Benchmark results are no longer published in this repository; they go stale
+with host, corpus and tool versions. Reproduce them with the benchmark harness
+on your own machine.
 
 ## Compatibility
 
