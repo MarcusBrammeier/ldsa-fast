@@ -10,7 +10,7 @@ on:
 # fuzz jobs because the refs differ. Non-scheduled runs share a group, so the
 # second cancels the first; scheduled runs get their own group and never cancel.
 concurrency:
-  group: fuzz-${{ github.event_name == 'schedule' && github.run_id || 'push' }}
+  group: fuzz-${{ github.event_name == 'schedule' && github.run_id || (github.event_name == 'push' && 'push' || github.ref) }}
   cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 permissions:
