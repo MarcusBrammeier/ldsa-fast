@@ -75,14 +75,21 @@ impl Frames {
         }
         self.done = true;
         // The collector saw `done_rx` close; a reader error is only visible on
-        // join, so surface it as the same sentinel the old closure used.
+        // join, so surface it as the same sentinel the old closure used. A
+        // panicking reader must also surface: swallowing it would end the
+        // stream early and let a truncated archive pass as clean.
         if let Some(h) = self.reader.take() {
-            if let Ok(Err(e)) = h.join() {
-                return Some(Got::Err {
+            return match h.join() {
+                Ok(Ok(())) => None,
+                Ok(Err(e)) => Some(Got::Err {
                     seq: u64::MAX,
                     msg: e,
-                });
-            }
+                }),
+                Err(_) => Some(Got::Err {
+                    seq: u64::MAX,
+                    msg: "reader thread panicked".into(),
+                }),
+            };
         }
         None
     }
@@ -373,6 +380,16 @@ pub fn audit(path: &str, threads: usize) -> Result<AuditReport, String> {
             }
         }
     }
+    // A worker that panics drops its channel without reporting a bad frame;
+    // the stream then ends early. Trusting `bad == 0` alone would print CLEAN
+    // for a truncated archive, so the frame count must match the superblock.
+    if bad == 0 && frames != plan.sb.frame_count {
+        eprintln!(
+            "archive declares {} frames, the reader produced {frames}",
+            plan.sb.frame_count
+        );
+        bad += 1;
+    }
     Ok(AuditReport {
         sb: plan.sb,
         frames,
@@ -398,45 +415,47 @@ pub fn unpack(path: &str, out: &str, threads: usize, dff: bool) -> Result<u64, S
 
     macro_rules! run {
         ($writer:expr) => {{
-            let mut writer = match $writer {
-                Ok(w) => w,
-                Err(e) => {
-                    let _ = std::fs::remove_file(&tmp);
-                    return Err(format!("{out}: {e}"));
-                }
-            };
-            let mut n = 0u64;
-            let mut first_err: Option<String> = None;
-            while let Some(got) = stream.next() {
-                match got {
-                    Got::Ok { payload, .. } => {
-                        n += 1;
-                        if first_err.is_none() {
-                            if let Err(e) = writer.push_frame(&payload) {
-                                first_err = Some(e.to_string());
+            // Drop the writer (and its handle on `tmp`) before unlinking a
+            // failed temp; on Windows remove_file fails while it is open.
+            let result = (|| -> Result<u64, String> {
+                let mut writer = match $writer {
+                    Ok(w) => w,
+                    Err(e) => return Err(format!("{out}: {e}")),
+                };
+                let mut n = 0u64;
+                let mut first_err: Option<String> = None;
+                while let Some(got) = stream.next() {
+                    match got {
+                        Got::Ok { payload, .. } => {
+                            n += 1;
+                            if first_err.is_none() {
+                                if let Err(e) = writer.push_frame(&payload) {
+                                    first_err = Some(e.to_string());
+                                }
+                            }
+                        }
+                        Got::Err { msg, .. } => {
+                            // Worker and reader messages already name the
+                            // frame; prefixing again gave "frame 0: frame 0:".
+                            if first_err.is_none() {
+                                first_err = Some(msg);
                             }
                         }
                     }
-                    Got::Err { seq, msg } => {
-                        if first_err.is_none() {
-                            first_err = Some(if seq == u64::MAX {
-                                msg
-                            } else {
-                                format!("frame {seq}: {msg}")
-                            });
-                        }
-                    }
+                }
+                if let Some(e) = first_err {
+                    return Err(e);
+                }
+                writer.finish().map_err(|e| format!("{out}: {e}"))?;
+                Ok(n)
+            })();
+            match result {
+                Ok(n) => n,
+                Err(e) => {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(e);
                 }
             }
-            if let Some(e) = first_err {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(e);
-            }
-            if let Err(e) = writer.finish() {
-                let _ = std::fs::remove_file(&tmp);
-                return Err(format!("{out}: {e}"));
-            }
-            n
         }};
     }
 

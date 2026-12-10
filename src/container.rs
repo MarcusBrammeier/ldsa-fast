@@ -615,6 +615,14 @@ pub fn read_dsf_tag(path: &str) -> Result<Vec<u8>, String> {
         Some(range) => range,
         None => return Ok(Vec::new()),
     };
+    // A hostile DSF header can claim a multi-gigabyte tag. The tag lives in
+    // the EXTB block, whose chunk area is capped at EXT_MAX, so allocate no
+    // more than that.
+    if len > ldsa_core::format::EXT_MAX as u64 {
+        return Err(format!(
+            "{path}: DSF tag length {len} exceeds the EXT_MAX cap"
+        ));
+    }
     let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
     let mut buf =
         vec![0u8; usize::try_from(len).map_err(|_| "DSF tag length does not fit this platform")?];
