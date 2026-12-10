@@ -55,22 +55,26 @@ dependencies = [
 
 [[package]]
 name = "ldsa-core"
-version = "0.12.0"
+version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9afa7f91c2e1c0783f7bcf8d6e650a6de655ba7b9c230643bd52354a45e54758"
+checksum = "ecfacf71ebd89ddb3c5c8c2226443e9fa2b8a3f6d6dc91311e51dd28e329e613"
+
+[[package]]
+name = "ldsa-core"
+version = "0.13.0"
 
 [[package]]
 name = "ldsa-fast"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
- "ldsa-core",
+ "ldsa-core 0.13.0",
 ]
 
 [[package]]
 name = "ldsa-fast-fuzz"
 version = "0.0.0"
 dependencies = [
- "ldsa-core",
+ "ldsa-core 0.12.1",
  "ldsa-fast",
  "libfuzzer-sys",
 ]
