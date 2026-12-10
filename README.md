@@ -12,10 +12,6 @@ embedding — see `COMMERCIAL.md`. It depends on
 `ldsa-core` and never the reverse; the wire format has one implementation and it
 lives in the permissive core.
 
-> This repository starts at 0.13.0. History, tags and release artifacts for
-> 0.11.x–0.12.x are preserved in the archived
-> [`MarcusBrammeier/ldsa-fast-legacy`](https://github.com/MarcusBrammeier/ldsa-fast-legacy).
-
 Source: <https://github.com/MarcusBrammeier/ldsa-fast>
 Core format and reference decoder:
 <https://github.com/MarcusBrammeier/ldsa>
