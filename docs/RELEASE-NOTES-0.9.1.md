@@ -12,7 +12,7 @@ scalar reference; the parity test enforces it.
 
 **0.9.1 is a documentation, licensing and naming patch.** There is no codec,
 wire-format, speed or compression change: 0.9.0 and 0.9.1 produce the same
-bytes. The benchmark table is unchanged; see `docs/BENCHMARKS.md`.
+bytes. No benchmark table is published with this repository.
 
 ## What changed
 
@@ -46,9 +46,7 @@ core *at the same stride* and nothing else.
 
 ## Measured
 
-Benchmark results are no longer published in this repository; they go stale
-with host, corpus and tool versions. Reproduce them with the benchmark harness
-on your own machine.
+Benchmark results and method are in `docs/BENCHMARKS.md`.
 
 ## Assets
 
@@ -56,8 +54,8 @@ on your own machine.
 - `ldsa-fast-v0.9.1-x86_64-unknown-linux-musl.tar.gz` (static)
 - `SHA256SUMS`
 
-Each tarball contains `ldsa-fast` and `ldsa-fast-bench`, the licence texts
-(including the core's MIT/Apache notices), and the benchmark table.
+Each tarball contains `ldsa-fast` and `ldsa-fast-bench` and the licence texts
+(including the core's MIT/Apache notices).
 
 ## Licence and source
 

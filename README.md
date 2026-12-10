@@ -46,8 +46,9 @@ cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
 `ldsa-fast audit` and `ldsa-fast unpack` are the threaded readers. They use the
 same strict preamble (`ldsa_core::stream::plan_file`) and the same frame decoder
 as the reference CLI, so they accept and reject exactly the same files; the only
-difference is `--threads`. Benchmark results are not published; run the shared
-`ldsa` benchmark harness on your own corpus.
+difference is `--threads`. Reference results are in the core repository's
+`docs/BENCHMARKS.md`; run the shared `ldsa` benchmark harness on your own
+corpus.
 
 `--stride N` samples every Nth bit when fitting the 16 probabilities; the
 default is **16**, which is the core's default and the setting that makes the
@@ -80,7 +81,7 @@ never replaced by an unverified file.
 
 Tests: `cargo test --release` runs cross-decode parity, a 1t/6t container
 equality and byte-equality test against the scalar core, and a streaming
-round-trip with bounded progress and cancellation. Speed tables:
+round-trip with bounded progress and cancellation. Benchmark reference:
 `docs/BENCHMARKS.md`.
 
 ## Diagnostic environment switches

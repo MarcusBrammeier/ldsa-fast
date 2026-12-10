@@ -27,9 +27,7 @@ frames in index order to one hasher or one writer. Peak memory stays
 
 ## Measured
 
-Benchmark results are no longer published in this repository; they go stale
-with host, corpus and tool versions. Reproduce them with the benchmark harness
-on your own machine.
+Benchmark results and method are in `docs/BENCHMARKS.md`.
 
 ## Compatibility
 

@@ -26,9 +26,7 @@ core *at the same stride* and nothing else.
 
 ## Measured
 
-Benchmark results are no longer published in this repository; they go stale
-with host, corpus and tool versions. Reproduce them with the benchmark harness
-on your own machine.
+Benchmark results and method are in `docs/BENCHMARKS.md`.
 
 ## Assets
 
@@ -36,8 +34,7 @@ on your own machine.
 - `ldsa-fast-v0.9.0-x86_64-unknown-linux-musl.tar.gz` (static)
 - `SHA256SUMS`
 
-Each tarball contains `ldsa-fast` and `ldsa-fast-bench`, the licence texts and
-the benchmark table.
+Each tarball contains `ldsa-fast` and `ldsa-fast-bench` and the licence texts.
 
 ## Licence
 

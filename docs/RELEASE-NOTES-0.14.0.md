@@ -7,10 +7,9 @@ are unchanged.
 
 `verify_stream_parallel` reused the ordered `decode::pipeline` instead of its
 own per-worker `sync_channel(2)` queues. The old pool drained worker 0 to
-completion before polling worker 1, so 88-99% of frames serialized as the file
-grew. On the real 20-track corpus, `ldsa-fast --verify` at six threads dropped
-from 564.6 s to 184.7 s (3.06x, about 32 MB/s end-to-end), and verification now
-scales like `audit`.
+completion before polling worker 1, so 88–99% of frames serialized as the file
+grew. Verification now scales like `audit` instead of running effectively
+single-threaded.
 
 Because the pipeline is shared, `verify` also inherits the strict preamble
 (`stream::plan_file`), so an unflagged `PRIO` chunk is rejected instead of
@@ -33,6 +32,6 @@ verified as clean.
 
 ## Benchmarks
 
-Results are no longer published in the repository; they go stale with host,
-corpus and tool versions. The shared harness in the `ldsa` repository documents
-how to reproduce them.
+The sanitized reference run and method are in the core repository's
+`docs/BENCHMARKS.md`; the corpus is private, so only aggregate results are
+published. The shared harness reproduces the sweep on a local corpus.

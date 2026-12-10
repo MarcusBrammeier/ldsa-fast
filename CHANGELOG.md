@@ -16,9 +16,8 @@ are unchanged.
 
 - **`--verify` no longer serializes.** `verify_stream_parallel` reused the
   ordered `decode::pipeline` instead of its own per-worker `sync_channel(2)`
-  pool, which drained worker 0 before touching worker 1. On the real corpus
-  `ldsa-fast --verify` dropped from 564.6 s to 184.7 s at six threads (3.06x);
-  verification now runs at the same scaling as `audit`.
+  pool, which drained worker 0 before touching worker 1. Verification now runs
+  at the same scaling as `audit`.
 - **Reader/worker failures can no longer pass as CLEAN.** A panicking reader is
   surfaced as an error sentinel, and `audit` fails when the decoded frame count
   differs from the superblock.
@@ -29,8 +28,8 @@ are unchanged.
   `EXT_MAX` instead of allocating whatever the header claims.
 - `unpack` errors use the worker's message once (no more `frame 0: frame 0:`);
   `--threads` is validated as 1..=64 rather than clamped.
-- **Benchmark results are no longer published**; the harness is shared with the
-  `ldsa` repository.
+- The sanitized reference benchmark is in the core repository's
+  `docs/BENCHMARKS.md`; the harness is shared with the `ldsa` repository.
 
 ## 0.13.1 — 2026-12-10
 
