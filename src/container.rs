@@ -553,6 +553,21 @@ pub fn encode_fir_streaming_controlled(
                 if cancel.map(|c| c.load(Ordering::Relaxed)).unwrap_or(false) {
                     return Err("cancelled".into());
                 }
+                // `job_tx` bounds the queue, not the whole pipeline: a worker
+                // that lags on `next_write` would let finished frames pile up
+                // in `pending` while later jobs kept being queued. Keep total
+                // frames in flight (queued + in workers + pending) at `window`.
+                while (idx.wrapping_sub(next_write) as usize) >= window {
+                    let (i, image) = done_rx.recv().map_err(|_| "encode worker stopped")?;
+                    pending.insert(i, image);
+                    flush_ready(
+                        &mut out,
+                        &mut pending,
+                        &mut next_write,
+                        &mut offsets,
+                        &mut pos,
+                    )?;
+                }
                 // The hasher and the encoder now share one payload. The old
                 // `payload.clone()` copied every channel of every frame.
                 let payload = Arc::new(payload);
@@ -604,6 +619,14 @@ pub fn encode_fir_streaming_controlled(
                     &mut offsets,
                     &mut pos,
                 )?;
+            }
+            // Library callers poll progress; without this they would stop up to
+            // `window` frames short of the final byte count.
+            if let Some(cb) = progress.as_mut() {
+                (**cb)(EncodeProgress {
+                    frames,
+                    bytes_written: pos,
+                });
             }
             Ok(())
         })?;
