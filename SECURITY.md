@@ -12,4 +12,4 @@ Include the input description, command, crate version, OS and CPU (AVX2 / NEON /
 other). A synthetic file or a byte-level description is enough; do not attach
 copyrighted audio.
 
-Supported versions: the latest published release (currently 0.14.x).
+Supported versions: the latest published release (currently 0.15.x).
