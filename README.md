@@ -87,8 +87,10 @@ core.*
 WavPack `-h` (it was 2.67% larger). Speed is unchanged from 0.15.0.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.16.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB); 0.15.0 speeds, unchanged in 0.16.0" width="100%">
 </p>
+
+*Chart shows the 0.15.0 speeds and density; 0.16.0 changes size only, not speed.*
 
 **0.14.1 — 58.0 GB / 183-file library baseline (0.16.0 samples in the core
 repo: DSD64 −3.45%, DSD128 −1.99%)**
