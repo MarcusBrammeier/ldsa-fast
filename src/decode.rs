@@ -30,7 +30,7 @@ use std::thread;
 
 use ldsa_core::canonical::AudioHasher;
 use ldsa_core::format::{self, Frame, Priors, Superblock, TagSource};
-use ldsa_core::frame::{decode_frame_image_into, FrameLayout};
+use ldsa_core::frame::{decode_frame_image_into, decode_frame_image_pair_into, FrameLayout};
 use ldsa_core::stream::{frame_span, plan_file, StreamPlan};
 
 pub struct AuditReport {
@@ -191,6 +191,47 @@ fn reader(
     Ok(())
 }
 
+/// Validate a decoded frame's self-declared index and hand it to the collector.
+/// `false` means the collector went away and the worker should stop.
+fn send_ok(frame: &mut Frame, seq: u64, done: &SyncSender<Got>) -> bool {
+    // The header carries its own index. Trusting it let a frame claim any
+    // position, so a swapped or tampered index still audited CLEAN.
+    if u64::from(frame.index) != seq {
+        let _ = done.send(Got::Err {
+            seq,
+            msg: format!(
+                "frame at offset {} says index {}, but it is sequence {seq}",
+                seq, frame.index
+            ),
+        });
+        return true;
+    }
+    let payload = std::mem::take(&mut frame.payload);
+    done.send(Got::Ok { seq, payload }).is_ok()
+}
+
+/// Decode and report one frame image. `false` means stop (channel closed).
+fn decode_one(
+    image: &[u8],
+    seq: u64,
+    sb: &Superblock,
+    priors: Option<&Priors>,
+    hcrc: &mut Vec<u8>,
+    frame: &mut Frame,
+    done: &SyncSender<Got>,
+) -> bool {
+    match decode_frame_image_into(image, sb, priors, hcrc, frame) {
+        Ok(()) => send_ok(frame, seq, done),
+        Err(msg) => {
+            let _ = done.send(Got::Err {
+                seq,
+                msg: format!("frame {seq}: {msg}"),
+            });
+            true
+        }
+    }
+}
+
 fn workers(
     n: usize,
     sb: Arc<Superblock>,
@@ -205,59 +246,82 @@ fn workers(
         let jobs = Arc::clone(&jobs);
         let done = done.clone();
         thread::spawn(move || {
+            let pr: Option<&Priors> = priors.as_ref().as_ref();
             let mut frame = Frame {
+                index: 0,
+                entry_disparity: vec![0; ch],
+                payload: vec![Vec::new(); ch],
+            };
+            let mut mate = Frame {
                 index: 0,
                 entry_disparity: vec![0; ch],
                 payload: vec![Vec::new(); ch],
             };
             let mut hcrc = Vec::new();
             loop {
-                let job = match jobs.lock() {
-                    Ok(rx) => rx.recv(),
+                // Take one job, then one more only if it is already queued.
+                // Pairing two queued frames lets a stereo archive decode four
+                // tag-2 chains in one loop; waiting for a second job would
+                // idle the worker at the end of the file and on a slow reader.
+                let (job, second) = match jobs.lock() {
+                    Ok(rx) => {
+                        let first = rx.recv();
+                        let second = if first.is_ok() {
+                            rx.try_recv().ok()
+                        } else {
+                            None
+                        };
+                        (first, second)
+                    }
                     Err(_) => break,
                 };
                 let job = match job {
                     Ok(j) => j,
                     Err(_) => break,
                 };
-                let pr: Option<&Priors> = priors.as_ref().as_ref();
-                match decode_frame_image_into(&job.image, &sb, pr, &mut hcrc, &mut frame) {
-                    Ok(()) => {
-                        // The header carries its own index. Trusting it let a
-                        // frame claim any position, so a swapped or tampered
-                        // index still audited CLEAN.
-                        if u64::from(frame.index) != job.seq {
-                            let _ = done.send(Got::Err {
-                                seq: job.seq,
-                                msg: format!(
-                                    "frame at offset {} says index {}, but it is sequence {}",
-                                    job.seq, frame.index, job.seq
-                                ),
-                            });
-                            continue;
-                        }
-                        let payload = std::mem::take(&mut frame.payload);
-                        if done
-                            .send(Got::Ok {
-                                seq: job.seq,
-                                payload,
-                            })
-                            .is_err()
-                        {
+                if let Some(second) = second {
+                    // The quad path covers stereo FIR frames whose channels
+                    // all used tag 2. Anything else (mono, multichannel, a
+                    // tag-0/1 fallback channel) fails this call and is decoded
+                    // one frame at a time below, which is where the fallback
+                    // rules already live.
+                    if decode_frame_image_pair_into(
+                        &job.image,
+                        &second.image,
+                        &sb,
+                        pr,
+                        &mut hcrc,
+                        &mut frame,
+                        &mut mate,
+                    )
+                    .is_ok()
+                    {
+                        if !send_ok(&mut frame, job.seq, &done) {
                             break;
                         }
-                    }
-                    Err(msg) => {
-                        if done
-                            .send(Got::Err {
-                                seq: job.seq,
-                                msg: format!("frame {}: {msg}", job.seq),
-                            })
-                            .is_err()
-                        {
+                        if !send_ok(&mut mate, second.seq, &done) {
                             break;
                         }
+                        continue;
                     }
+                    if !decode_one(&job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done) {
+                        break;
+                    }
+                    if !decode_one(
+                        &second.image,
+                        second.seq,
+                        &sb,
+                        pr,
+                        &mut hcrc,
+                        &mut mate,
+                        &done,
+                    ) {
+                        break;
+                    }
+                    continue;
+                }
+                if !decode_one(&job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done) {
+                    break;
                 }
             }
         });
