@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-ldsa-core = "0.16.0"
+ldsa-core = "0.17.0"
 ldsa-fast = { path = ".." }
 
 [[bin]]
