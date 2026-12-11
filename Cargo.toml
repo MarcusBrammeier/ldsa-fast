@@ -1,6 +1,6 @@
 [package]
 name = "ldsa-fast"
-version = "0.16.1"
+version = "0.17.0"
 edition = "2021"
 rust-version = "1.87"
 description = "Fast SIMD (AVX2/NEON) FIR encoder plus threaded audit/unpack for the LDSA container"
@@ -15,7 +15,7 @@ exclude = [".cargo", "docs/assets"]
 [dependencies]
 # The decode paths use ldsa_core::stream and ldsa_core::frame, so the range
 # must track the core that introduced them (0.13.0+).
-ldsa-core = "0.16.0"
+ldsa-core = "0.17.0"
 
 [features]
 # The benchmark harness is a development tool; `cargo install ldsa-fast` must

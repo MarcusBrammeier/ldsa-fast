@@ -23,18 +23,18 @@
 ---
 
 **ldsa-fast** is the **AVX2 / NEON SIMD encoder and multi-threaded reader** for
-[LDSA](https://github.com/MarcusBrammeier/ldsa) — **2.12× faster than WavPack
-`-h`** on 6 cores (`96.8 MB/s` encode · `105.8 MB/s` unpack · `1.27–1.46×`
-faster even on 1 thread), with output **bit-for-bit identical to the
+[LDSA](https://github.com/MarcusBrammeier/ldsa) — **up to 3.08× faster than
+WavPack `-h`** on 6 cores (`96.8 MB/s` encode · `140 MB/s` unpack · `1.71×`
+faster even on 1 thread for decode), with output **bit-for-bit identical to the
 zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
 
-| | Measured (`0.16.0` · 10-file public DSD64–DSD256 corpus · 2.21 GB · 6c i5-9500) |
+| | Measured (`0.17.0` decode · 136 MB DSD64 track · 6c i5-9500; encode from 0.16.0 public set) |
 |---|---|
 | **Encode (6t / 1t)** | **96.76 MB/s** (2.12× vs WavPack 45.63) · 1t **20.20 MB/s** (1.46× vs 13.80) |
+| **Unpack (6t / 1t)** | **140 MB/s** at 6t · **27.7 MB/s** at 1t (**1.71× / 3.08×** WavPack 5.8.1 on the same track) |
+| **Audit (6t / 1t)** | **1.105 s** at 6t · **4.906 s** at 1t on the 136 MB track (−15.3% / −22.0% vs 0.16.1) |
 | **Verified ingest (6t / 1t)** | **48.21 MB/s** matched-4 (2.13× vs 22.59; 10/10 pass at 48.10 vs WavPack 4/10) · 1t **9.87 MB/s** (1.36×) |
-| **Audit / Unpack (6t)** | **96.92 MB/s** audit (1.98× vs 48.98) · **105.79 MB/s** unpack (2.12× vs 49.84) |
-| **Audit / Unpack (1t)** | **19.25 MB/s** audit (1.27× vs 15.11) · **19.36 MB/s** unpack (1.27× vs 15.25) |
-| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t and Nt within a release (0.16.0 writes smaller archives than 0.15.0 by design) · **<20 MB** peak RSS encode/audit/unpack |
+| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t and Nt within a release · **<20 MB** peak RSS encode/audit/unpack |
 
 ---
 
@@ -71,6 +71,20 @@ core.*
 ---
 
 ## Performance
+
+**0.17.0 — decode is 20–23% faster (wire and encoder unchanged; 136 MB DSD64
+track · i5-9500 6c/6t).** Two queued frames decode as four tag-2 chains, with
+core's scaled LUT and 64-bit range refill:
+
+| Operation | 0.16.1 | 0.17.0 | delta |
+|---|---:|---:|---:|
+| Unpack 1t | 6.343 s · 21.4 MB/s | 4.907 s · **27.7 MB/s** | −22.6% |
+| Unpack 6t | 1.222 s · 111 MB/s | 0.972 s · **140 MB/s** | −20.5% (best 151) |
+| Audit 1t / 6t | 6.293 / 1.305 s | 4.906 / 1.105 s | −22.0% / −15.3% |
+
+WavPack 5.8.1 on the same track: `wvunpack --threads=1` 16.2 MB/s, default
+multithreaded 45.4 MB/s — **1.71×** and **3.08×**. Density is 0.16.0's
+(encoder byte-identical); the full 0.17.0 public/library sweeps are in progress.
 
 **0.16.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
 
@@ -177,4 +191,4 @@ requires `ldsa-fast`, and a reader cannot tell whether a file was encoded by
 
 - Core specification, vectors, and reference codec:
   <https://github.com/MarcusBrammeier/ldsa>
-- Release notes: [`docs/RELEASE-NOTES-0.16.1.md`](docs/RELEASE-NOTES-0.16.1.md)
+- Release notes: [`docs/RELEASE-NOTES-0.17.0.md`](docs/RELEASE-NOTES-0.17.0.md)
