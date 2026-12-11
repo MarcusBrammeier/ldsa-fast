@@ -19,8 +19,10 @@ use ldsa_core::format::{
     FLAG_BLOB_LEN32, FLAG_FIR, FLAG_PAYLOAD_CODEC, MAGIC, SUPERBLOCK_LEN, VERSION_MAJOR,
     VERSION_MINOR,
 };
+use std::collections::BTreeMap;
 use std::io::{BufWriter, Read, Seek, SeekFrom, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 /// Result of a streaming fast encode.
 #[derive(Clone, Debug)]
@@ -74,20 +76,25 @@ fn fast_fir(payload: &[u8], stride: usize, scratch: &mut PackScratch) -> (FirMod
 
 /// Build the per-channel `tag + length + data` body using the fast FIR kernel.
 fn fast_frame_body(
-    f: &Frame,
-    sb: &Superblock,
+    payload: &[Vec<u8>],
+    ch: usize,
     wide: bool,
     lsb: bool,
     stride: usize,
     scratch: &mut PackScratch,
 ) -> Vec<u8> {
-    let ch = sb.channels as usize;
     let mut all = Vec::new();
     for c in 0..ch {
-        let walk = ldsa_core::codec::reorder_bits(&f.payload[c], lsb);
+        // DFF payloads are already MSB-first, so the transform is the identity
+        // and the 64 KiB copy was pure waste. DSF needs the reversal.
+        let walk = if lsb {
+            std::borrow::Cow::Owned(ldsa_core::codec::reorder_bits(&payload[c], true))
+        } else {
+            std::borrow::Cow::Borrowed(&payload[c][..])
+        };
         let (model, blob_len) = fast_fir(&walk, stride, scratch);
         let fir_len = ldsa_core::fir::MODEL_LEN + blob_len;
-        let raw_len = f.payload[c].len();
+        let raw_len = payload[c].len();
         let need_k8 = fir_len.saturating_mul(100) > raw_len.saturating_mul(92);
         let k8 = if need_k8 {
             ldsa_core::codec::pack_payload_w(&walk, wide)
@@ -102,7 +109,7 @@ fn fast_frame_body(
         if raw_len <= k8_len && raw_len <= fir_len {
             all.push(0);
             ldsa_core::format::push_channel_len(&mut all, raw_len, wide);
-            all.extend_from_slice(&f.payload[c]);
+            all.extend_from_slice(&payload[c]);
         } else if k8_len <= fir_len {
             all.push(1);
             ldsa_core::format::push_channel_len(&mut all, k8.len(), wide);
@@ -119,14 +126,23 @@ fn fast_frame_body(
 
 fn fast_frame_image(
     sb: &Superblock,
-    f: &Frame,
+    index: u32,
+    entry_disparity: &[i32],
+    payload: &[Vec<u8>],
     wide: bool,
     lsb: bool,
     stride: usize,
     scratch: &mut PackScratch,
 ) -> Vec<u8> {
-    let body = fast_frame_body(f, sb, wide, lsb, stride, scratch);
-    frame_image(sb, f, &body).expect("fast frame body is valid")
+    let body = fast_frame_body(payload, sb.channels as usize, wide, lsb, stride, scratch);
+    // `frame_image` reads only the header fields; keep the payload out of this
+    // Frame so a worker never has to own a second copy of it.
+    let f = Frame {
+        index,
+        entry_disparity: entry_disparity.to_vec(),
+        payload: Vec::new(),
+    };
+    frame_image(sb, &f, &body).expect("fast frame body is valid")
 }
 
 /// Encode an in-memory Container as a current-wire FIR container.
@@ -256,7 +272,16 @@ fn encode_frames_dynamic(
                     }
                     done.push((
                         i,
-                        fast_frame_image(sb, &frames[i], wide, lsb, stride, &mut scratch),
+                        fast_frame_image(
+                            sb,
+                            frames[i].index,
+                            &frames[i].entry_disparity,
+                            &frames[i].payload,
+                            wide,
+                            lsb,
+                            stride,
+                            &mut scratch,
+                        ),
                     ));
                 }
                 done
@@ -277,24 +302,6 @@ fn encode_frames_dynamic(
         .into_iter()
         .map(|v| v.expect("frame was not encoded"))
         .collect()
-}
-
-fn encode_batch(
-    batch: &[Frame],
-    sb: &Superblock,
-    wide: bool,
-    lsb: bool,
-    jobs: usize,
-    stride: usize,
-) -> Vec<Vec<u8>> {
-    if jobs <= 1 || batch.len() < 2 {
-        let mut scratch = PackScratch::new();
-        return batch
-            .iter()
-            .map(|f| fast_frame_image(sb, f, wide, lsb, stride, &mut scratch))
-            .collect();
-    }
-    encode_frames_dynamic(batch, sb, wide, lsb, jobs, stride)
 }
 
 /// Bounded streaming encoder: at most `batch_cap` source frames and their
@@ -380,6 +387,16 @@ fn replace_file(tmp: &str, dst: &str) -> std::io::Result<()> {
     }
 }
 
+/// One frame handed to a persistent encode worker.
+///
+/// The payload is shared with the hasher thread through an `Arc`; the old
+/// streaming loop deep-copied every channel of every frame for the hash.
+struct Job {
+    index: u32,
+    entry_disparity: Vec<i32>,
+    payload: Arc<Vec<Vec<u8>>>,
+}
+
 /// Same as [`encode_fir_streaming`], with a progress callback, cancellation
 /// and an explicit probability-sampling stride.
 /// The output is written to `OUT.<pid>.<nanos>.tmp` and renamed only on success.
@@ -460,14 +477,15 @@ pub fn encode_fir_streaming_controlled(
             .map_err(|e| e.to_string())?;
         let mut pos = SUPERBLOCK_LEN as u64;
         let mut offsets: Vec<u64> = Vec::new();
-        let mut batch: Vec<Frame> = Vec::new();
         let mut disp = vec![0i32; ch];
         let mut idx = 0u32;
         let mut frames = 0u64;
         let hash_bits = src.bits_per_channel;
         let hash_order = src.bit_order;
-        let batch_cap = (2 * 1024 * 1024 / (pb * ch)).clamp(1, 64).max(jobs * 2);
-        let (hash_tx, hash_rx) = std::sync::mpsc::sync_channel::<Vec<Vec<u8>>>(batch_cap.max(2));
+        // One window for both queues: at most `window` frames are in flight, so
+        // peak RSS stays where the old batch of `batch_cap` frames put it.
+        let window = (2 * 1024 * 1024 / (pb * ch)).clamp(1, 64).max(jobs * 2);
+        let (hash_tx, hash_rx) = std::sync::mpsc::sync_channel::<Arc<Vec<Vec<u8>>>>(window.max(2));
         let hash_thread = std::thread::spawn(move || {
             let mut h = AudioHasher::new(hash_bits, ch, hash_order);
             while let Ok(p) = hash_rx.recv() {
@@ -476,41 +494,96 @@ pub fn encode_fir_streaming_controlled(
             h.finish()
         });
 
-        while let Some(payload) = src.next_frame(pb)? {
-            if cancel.map(|c| c.load(Ordering::Relaxed)).unwrap_or(false) {
-                return Err("cancelled".into());
-            }
-            hash_tx
-                .send(payload.clone())
-                .map_err(|_| "hash thread stopped")?;
-            let fr = Frame {
-                index: idx,
-                entry_disparity: disp.clone(),
-                payload,
-            };
-            for c in 0..ch {
-                disp[c] = disp[c].wrapping_add(disparity(&fr.payload[c]));
-            }
-            idx = idx.wrapping_add(1);
-            frames += 1;
-            if let Some(cb) = progress.as_mut() {
-                (**cb)(EncodeProgress {
-                    frames,
-                    bytes_written: pos,
+        std::thread::scope(|scope| -> Result<(), String> {
+            let (job_tx, job_rx) = std::sync::mpsc::sync_channel::<Job>(window);
+            let job_rx = Arc::new(Mutex::new(job_rx));
+            let (done_tx, done_rx) = std::sync::mpsc::channel::<(u32, Vec<u8>)>();
+            let sb_worker = sb.clone();
+            for _ in 0..jobs {
+                let job_rx = Arc::clone(&job_rx);
+                let done_tx = done_tx.clone();
+                let sb = sb_worker.clone();
+                scope.spawn(move || {
+                    let mut scratch = PackScratch::new();
+                    loop {
+                        // The receiver is not Sync, so hold the lock only
+                        // across the wait — the same shape the decode
+                        // pipeline uses.
+                        let job = match job_rx.lock() {
+                            Ok(rx) => rx.recv(),
+                            Err(_) => break,
+                        };
+                        let Ok(job) = job else { break };
+                        let image = fast_frame_image(
+                            &sb,
+                            job.index,
+                            &job.entry_disparity,
+                            &job.payload,
+                            wide,
+                            lsb,
+                            stride,
+                            &mut scratch,
+                        );
+                        if done_tx.send((job.index, image)).is_err() {
+                            break;
+                        }
+                    }
                 });
             }
-            batch.push(fr);
-            if batch.len() == batch_cap {
+            drop(done_tx);
+
+            let mut pending: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
+            let mut next_write = 0u32;
+            let flush_ready = |out: &mut BufWriter<std::fs::File>,
+                               pending: &mut BTreeMap<u32, Vec<u8>>,
+                               next_write: &mut u32,
+                               offsets: &mut Vec<u64>,
+                               pos: &mut u64|
+             -> Result<(), String> {
+                while let Some(image) = pending.remove(next_write) {
+                    offsets.push(*pos);
+                    out.write_all(&image).map_err(|e| e.to_string())?;
+                    *pos += image.len() as u64;
+                    *next_write += 1;
+                }
+                Ok(())
+            };
+
+            while let Some(payload) = src.next_frame(pb)? {
                 if cancel.map(|c| c.load(Ordering::Relaxed)).unwrap_or(false) {
                     return Err("cancelled".into());
                 }
-                let images = encode_batch(&batch, &sb, wide, lsb, jobs, stride);
-                for image in images {
-                    offsets.push(pos);
-                    out.write_all(&image).map_err(|e| e.to_string())?;
-                    pos += image.len() as u64;
+                // The hasher and the encoder now share one payload. The old
+                // `payload.clone()` copied every channel of every frame.
+                let payload = Arc::new(payload);
+                hash_tx
+                    .send(Arc::clone(&payload))
+                    .map_err(|_| "hash thread stopped")?;
+                // The header carries the disparity *entering* this frame, so
+                // snapshot it before folding this frame's own disparity in.
+                let entry_disparity = disp.clone();
+                for c in 0..ch {
+                    disp[c] = disp[c].wrapping_add(disparity(&payload[c]));
                 }
-                batch.clear();
+                job_tx
+                    .send(Job {
+                        index: idx,
+                        entry_disparity,
+                        payload,
+                    })
+                    .map_err(|_| "encode worker stopped")?;
+                idx = idx.wrapping_add(1);
+                frames += 1;
+                while let Ok((i, image)) = done_rx.try_recv() {
+                    pending.insert(i, image);
+                }
+                flush_ready(
+                    &mut out,
+                    &mut pending,
+                    &mut next_write,
+                    &mut offsets,
+                    &mut pos,
+                )?;
                 if let Some(cb) = progress.as_mut() {
                     (**cb)(EncodeProgress {
                         frames,
@@ -518,21 +591,22 @@ pub fn encode_fir_streaming_controlled(
                     });
                 }
             }
-        }
-        if !batch.is_empty() {
-            let images = encode_batch(&batch, &sb, wide, lsb, jobs, stride);
-            for image in images {
-                offsets.push(pos);
-                out.write_all(&image).map_err(|e| e.to_string())?;
-                pos += image.len() as u64;
+            // Closing the job channel ends the workers; drain whatever is left
+            // in frame order before returning.
+            drop(job_tx);
+            while next_write < idx {
+                let (i, image) = done_rx.recv().map_err(|_| "encode worker stopped")?;
+                pending.insert(i, image);
+                flush_ready(
+                    &mut out,
+                    &mut pending,
+                    &mut next_write,
+                    &mut offsets,
+                    &mut pos,
+                )?;
             }
-            if let Some(cb) = progress.as_mut() {
-                (**cb)(EncodeProgress {
-                    frames,
-                    bytes_written: pos,
-                });
-            }
-        }
+            Ok(())
+        })?;
         if frames == 0 {
             return Err("DSF file holds no frames".into());
         }

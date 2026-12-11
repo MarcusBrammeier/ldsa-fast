@@ -153,18 +153,33 @@ pub fn predicted_bit(pred: i32) -> u32 {
 /// autocorrelation, the prediction pass and the two encoder passes all read the
 /// same buffer instead of materialising a byte-per-bit `Vec` each.
 pub fn pack_bits(payload: &[u8]) -> Vec<u64> {
-    let n = payload.len() * 8;
-    let mut w = vec![0u64; n.div_ceil(64)];
-    let mut i = 0usize;
-    for &byte in payload {
-        for sh in (0..8).rev() {
-            if (byte >> sh) & 1 != 0 {
-                w[i >> 6] |= 1u64 << (i & 63);
-            }
-            i += 1;
+    let mut w = vec![0u64; (payload.len() * 8).div_ceil(64)];
+    pack_bits_into(payload, &mut w);
+    w
+}
+
+/// [`pack_bits`] into a caller-owned word buffer. Eight payload bytes are one
+/// word, so a big-endian load and a 64-bit reverse replace 64 bit tests.
+pub fn pack_bits_into(payload: &[u8], w: &mut [u64]) {
+    let mut k = 0usize;
+    let mut it = payload.chunks_exact(8);
+    for chunk in &mut it {
+        let v = u64::from_be_bytes(chunk.try_into().unwrap()).reverse_bits();
+        if let Some(dst) = w.get_mut(k) {
+            *dst = v;
+        }
+        k += 1;
+    }
+    let rem = it.remainder();
+    if !rem.is_empty() {
+        let mut v = 0u64;
+        for (j, &b) in rem.iter().enumerate() {
+            v |= (b as u64) << (56 - 8 * j);
+        }
+        if let Some(dst) = w.get_mut(k) {
+            *dst = v.reverse_bits();
         }
     }
-    w
 }
 
 #[inline(always)]
@@ -1197,15 +1212,7 @@ fn fit_into(payload: &[u8], s: &mut FitScratch, stride: usize, empirical: bool) 
     let n = payload.len() * 8;
     s.words.clear();
     s.words.resize(n.div_ceil(64), 0);
-    let mut i = 0usize;
-    for &byte in payload {
-        for sh in (0..8).rev() {
-            if (byte >> sh) & 1 != 0 {
-                s.words[i >> 6] |= 1u64 << (i & 63);
-            }
-            i += 1;
-        }
-    }
+    pack_bits_into(payload, &mut s.words);
     let tl = if ldsa_core::format::phase::on() {
         Some(std::time::Instant::now())
     } else {
