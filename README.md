@@ -25,10 +25,10 @@
 **ldsa-fast** is the **AVX2 / NEON SIMD encoder and multi-threaded reader** for
 [LDSA](https://github.com/MarcusBrammeier/ldsa) — **2.12× faster than WavPack
 `-h`** on 6 cores (`96.8 MB/s` encode · `105.8 MB/s` unpack · `1.27–1.46×`
-faster even on 1 thread), with output **bit-for-bit identical to 0.14.1** and to
-the zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
+faster even on 1 thread), with output **bit-for-bit identical to the
+zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
 
-| | Measured (`0.15.0` · 10-file public DSD64–DSD256 corpus · 2.21 GB · 6c i5-9500) |
+| | Measured (`0.16.0` · 10-file public DSD64–DSD256 corpus · 2.21 GB · 6c i5-9500) |
 |---|---|
 | **Encode (6t / 1t)** | **96.76 MB/s** (2.12× vs WavPack 45.63) · 1t **20.20 MB/s** (1.46× vs 13.80) |
 | **Verified ingest (6t / 1t)** | **48.21 MB/s** matched-4 (2.13× vs 22.59; 10/10 pass at 48.10 vs WavPack 4/10) · 1t **9.87 MB/s** (1.36×) |
@@ -72,7 +72,7 @@ core.*
 
 ## Performance
 
-**0.15.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
+**0.16.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
 
 | Operation | 6t LDSA | 6t WavPack | 6t speedup | 1t LDSA | 1t WavPack | 1t speedup |
 |---|---:|---:|---:|---:|---:|---:|
@@ -82,14 +82,16 @@ core.*
 | Unpack | 105.79 MB/s | 49.84 MB/s | 2.12× | 19.36 MB/s | 15.25 MB/s | 1.27× |
 
 \*WavPack `-v` aborts on 6 non-zero-padded DSF files (4/10 pass); `ldsa-fast`
-0.15.0 verifies all 10/10 at 48.10 MB/s (6t). Density is unchanged from 0.14.1
-(2.041× vs 2.096×).
+0.16.0 verifies all 10/10 at 48.10 MB/s (6t). Density is **−3.60%** versus
+0.15.0 on this set: **2.118× vs WavPack 2.096×**, i.e. 1.03% smaller than
+WavPack `-h` (it was 2.60% larger). Speed is unchanged from 0.15.0.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.15.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.16.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
 </p>
 
-**0.14.1 — 58.0 GB / 183-file library baseline (0.15.0 full sweep pending)**
+**0.14.1 — 58.0 GB / 183-file library baseline (0.16.0 samples in the core
+repo: DSD64 −3.45%, DSD128 −1.99%)**
 
 | Operation (0.14.1 · 58.0 GB / 183 files) | Threads | LDSA MB/s | WavPack MB/s | Speedup |
 |---|---:|---:|---:|---:|
@@ -173,4 +175,4 @@ requires `ldsa-fast`, and a reader cannot tell whether a file was encoded by
 
 - Core specification, vectors, and reference codec:
   <https://github.com/MarcusBrammeier/ldsa>
-- Release notes: [`docs/RELEASE-NOTES-0.15.0.md`](docs/RELEASE-NOTES-0.15.0.md)
+- Release notes: [`docs/RELEASE-NOTES-0.16.0.md`](docs/RELEASE-NOTES-0.16.0.md)
