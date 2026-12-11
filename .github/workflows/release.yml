@@ -116,6 +116,7 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" "${arcs[@]}" dist/SHA256SUMS --clobber
             gh release edit "$GITHUB_REF_NAME" \
               --title "ldsa-fast $v" \
+              --draft=false --latest \
               --notes-file "docs/RELEASE-NOTES-${v}.md"
           else
             gh release create "$GITHUB_REF_NAME" \

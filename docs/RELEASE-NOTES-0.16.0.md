@@ -20,8 +20,9 @@ End-to-end encode, 6 threads, WavPack 5.8.1 `-h` on the same host.
 | DSD128 library sample (16 files) | 3.27 GB | **−1.99%** | **1.0%** (was 1.0% bigger) |
 | 25-file stress sample (incl. 2× 6ch) | 8.09 GB | **−4.16%** | **6.7%** (was 2.7%) |
 
-All six DSD256 public files move from 0.96–4.22% behind WavPack to 0.15–2.68%
-ahead. The worst quiet DSD64 track improves 8.34%. Quiet DSD128 remains the one
+All seven studio DSD256 public files move from 0.96–4.22% behind WavPack to
+0.15–2.68% ahead (Sound Liaison Pure DSD256: 4.10% behind → 1.79% ahead). The
+worst quiet DSD64 track improves 8.34%. Quiet DSD128 remains the one
 losing pocket (−1.7 to −2.0% per file on the stress sample; the worst is still
 9.2% behind WavPack).
 
@@ -33,7 +34,7 @@ unpack byte-identically.
 
 ## Tests
 
-19 tests pass; clippy clean. `ldsa-core` 0.16.0 adds pathological-stream tests
+18 tests pass; clippy clean. `ldsa-core` 0.16.0 adds pathological-stream tests
 (silence, `FF`, `55`, `AA`, `33`, `0F`, `03`, PRBS) through fit, pack and unpack.
 
 ## Not in this release

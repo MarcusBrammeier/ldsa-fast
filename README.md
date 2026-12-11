@@ -34,7 +34,7 @@ zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
 | **Verified ingest (6t / 1t)** | **48.21 MB/s** matched-4 (2.13× vs 22.59; 10/10 pass at 48.10 vs WavPack 4/10) · 1t **9.87 MB/s** (1.36×) |
 | **Audit / Unpack (6t)** | **96.92 MB/s** audit (1.98× vs 48.98) · **105.79 MB/s** unpack (2.12× vs 49.84) |
 | **Audit / Unpack (1t)** | **19.25 MB/s** audit (1.27× vs 15.11) · **19.36 MB/s** unpack (1.27× vs 15.25) |
-| **Determinism & RSS** | **Identical SHA-256** across 0.14.1, scalar, 1t, and Nt · **<20 MB** peak RSS encode/audit/unpack |
+| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t and Nt within a release (0.16.0 writes smaller archives than 0.15.0 by design) · **<20 MB** peak RSS encode/audit/unpack |
 
 ---
 
@@ -84,7 +84,7 @@ core.*
 \*WavPack `-v` aborts on 6 non-zero-padded DSF files (4/10 pass); `ldsa-fast`
 0.16.0 verifies all 10/10 at 48.10 MB/s (6t). Density is **−3.60%** versus
 0.15.0 on this set: **2.118× vs WavPack 2.096×**, i.e. 1.03% smaller than
-WavPack `-h` (it was 2.60% larger). Speed is unchanged from 0.15.0.
+WavPack `-h` (it was 2.67% larger). Speed is unchanged from 0.15.0.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.16.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
