@@ -10,7 +10,7 @@ checksum = "7bd118b111ad4edb640bd7d30c0c26f3a211b681bfa64feba58996fafdf14c29"
 
 [[package]]
 name = "ldsa-fast"
-version = "0.16.0"
+version = "0.16.1"
 dependencies = [
  "ldsa-core",
 ]

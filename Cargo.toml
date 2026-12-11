@@ -1,6 +1,6 @@
 [package]
 name = "ldsa-fast"
-version = "0.16.0"
+version = "0.16.1"
 edition = "2021"
 rust-version = "1.87"
 description = "Fast SIMD (AVX2/NEON) FIR encoder plus threaded audit/unpack for the LDSA container"

@@ -177,4 +177,4 @@ requires `ldsa-fast`, and a reader cannot tell whether a file was encoded by
 
 - Core specification, vectors, and reference codec:
   <https://github.com/MarcusBrammeier/ldsa>
-- Release notes: [`docs/RELEASE-NOTES-0.16.0.md`](docs/RELEASE-NOTES-0.16.0.md)
+- Release notes: [`docs/RELEASE-NOTES-0.16.1.md`](docs/RELEASE-NOTES-0.16.1.md)

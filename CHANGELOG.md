@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.1 — 2026-12-11
+
+Documentation patch. No code, output or speed change; archives are
+byte-identical to 0.16.0. Refreshes the crates.io README (the determinism row no
+longer claims parity with 0.14.1) and the release notes (18 tests, seven studio
+DSD256 files). Requires `ldsa-core` 0.16.0.
+
+## 0.16.0 — 2026-12-11
+
+Density release. Requires `ldsa-core` 0.16.0. Drops the 1e-3 diagonal loading in
+the LPC fit and rounds `p8`; wire revision 2 and the decoder are unchanged.
+Public 10-file set −3.60% (now 1.03% smaller than WavPack `-h`), quiet DSD64
+−8.34%, DSD128 sample −1.99%. Speed unchanged.
+
+## 0.15.0 — 2026-12-11
+
+Throughput release: persistent encode pipeline (+45% at 6t), lockstep decode
+inherited from core 0.15.0, word-wise `pack_bits`. Output byte-identical to
+0.14.1.
+
 ## 0.14.1 — 2026-12-10
 
 Patch release. Requires `ldsa-core` 0.14.1; encoder output and wire unchanged.
