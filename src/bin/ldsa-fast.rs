@@ -4,7 +4,7 @@ use std::time::Instant;
 const USAGE: &str = "\
 usage:
   ldsa-fast FILE.dsf|FILE.dff OUT.ldsa [--threads N] [--stride N] [--verify]
-  ldsa-fast DIR OUTDIR [--threads N] [--stride N] [--verify]
+  ldsa-fast DIR OUTDIR [--threads N] [--stride N] [--verify]   (encode only)
   ldsa-fast audit  FILE.ldsa [--threads N]
   ldsa-fast unpack FILE.ldsa OUT.dsf|OUT.dff [--dff] [--threads N]";
 
