@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-ldsa-core = "0.17.0"
+ldsa-core.workspace = true
 ldsa-fast = { path = ".." }
 
 [[bin]]
@@ -25,6 +25,3 @@ path = "fuzz_targets/decode_differential.rs"
 test = false
 doc = false
 bench = false
-
-[workspace]
-members = ["."]

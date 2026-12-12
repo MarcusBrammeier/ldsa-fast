@@ -12,10 +12,21 @@ keywords = ["ldsa", "dsd", "audio", "codec", "simd"]
 categories = ["multimedia::audio", "multimedia::encoding"]
 exclude = [".cargo", "docs/assets"]
 
+# `fuzz` is a member so its `ldsa-core` dependency is inherited from
+# `[workspace.dependencies]` and can never drift behind a version bump.
+# `default-members` keeps `cargo test`/`clippy` at the root on the crate only;
+# cargo-fuzz builds the fuzz member explicitly.
+[workspace]
+members = ["fuzz"]
+default-members = ["."]
+
+[workspace.dependencies]
+ldsa-core = "0.17.0"
+
 [dependencies]
 # The decode paths use ldsa_core::stream and ldsa_core::frame, so the range
 # must track the core that introduced them (0.13.0+).
-ldsa-core = "0.17.0"
+ldsa-core.workspace = true
 
 [features]
 # The benchmark harness is a development tool; `cargo install ldsa-fast` must
