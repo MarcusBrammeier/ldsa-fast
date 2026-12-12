@@ -24,8 +24,6 @@ the core's four-chain multichannel decode and DSF-writer fix.
 - **Inherited from `ldsa-core` 0.18.0:** four-chain 4/6/8-channel decode (4ch
   whole, 6ch 4+2, 8ch 4+4) and the `DsfWriter` fix that makes a DFF-sourced
   archive unpack to a valid LSB-first `.dsf`.
-- **Not in this release:** SHA-NI / ARMv8 SHA2 acceleration; hardware SHA is a
-  commercial-tier feature.
 
 ## Measured on the reference host
 
