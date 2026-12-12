@@ -24,16 +24,17 @@
 
 **ldsa-fast** is the **AVX2 / NEON SIMD encoder and multi-threaded reader** for
 [LDSA](https://github.com/MarcusBrammeier/ldsa) — **up to 3.08× faster than
-WavPack `-h`** on 6 cores (`96.8 MB/s` encode · `140 MB/s` unpack · `1.71×`
-faster even on 1 thread for decode), with output **bit-for-bit identical to the
-zero-dependency `ldsa-core` (verified continuously by differential fuzzing).
+WavPack `-h`** on 6 cores (`94.5 MB/s` encode · `125.9 MB/s` unpack on the
+public set, `140 MB/s` peak), **1.71×** faster even on 1 thread for decode, with
+output **bit-for-bit identical to the zero-dependency `ldsa-core`** (verified
+continuously by differential fuzzing).
 
-| | Measured (`0.17.0` decode · 136 MB DSD64 track · 6c i5-9500; encode from 0.16.0 public set) |
+| | Measured (`0.17.0` · 10-file public DSD64–DSD256 corpus · 2.21 GB · 6c i5-9500) |
 |---|---|
-| **Encode (6t / 1t)** | **96.76 MB/s** (2.12× vs WavPack 45.63) · 1t **20.20 MB/s** (1.46× vs 13.80) |
-| **Unpack (6t / 1t)** | **140 MB/s** at 6t · **27.7 MB/s** at 1t (**1.71× / 3.08×** WavPack 5.8.1 on the same track) |
-| **Audit (6t / 1t)** | **1.105 s** at 6t · **4.906 s** at 1t on the 136 MB track (−15.3% / −22.0% vs 0.16.1) |
-| **Verified ingest (6t / 1t)** | **48.21 MB/s** matched-4 (2.13× vs 22.59; 10/10 pass at 48.10 vs WavPack 4/10) · 1t **9.87 MB/s** (1.36×) |
+| **Encode (6t / 1t)** | **94.45 MB/s** (2.07× vs WavPack 45.70) · 1t **20.22 MB/s** (1.46× vs 13.82) |
+| **Unpack (6t / 1t)** | **125.88 MB/s** at 6t · **23.47 MB/s** at 1t (**2.56× / 1.54×** WavPack 5.8.1) |
+| **Audit (6t / 1t)** | **109.23 MB/s** at 6t · **23.35 MB/s** at 1t (**2.24× / 1.54×**) |
+| **Verified ingest (6t / 1t)** | **51.40 MB/s** matched-4 (2.23× vs 23.10; 10/10 pass vs WavPack 4/10) · 1t **10.81 MB/s** (1.49×) |
 | **Determinism & RSS** | **Identical SHA-256** across scalar, 1t and Nt within a release · **<20 MB** peak RSS encode/audit/unpack |
 
 ---
@@ -86,25 +87,24 @@ WavPack 5.8.1 on the same track: `wvunpack --threads=1` 16.2 MB/s, default
 multithreaded 45.4 MB/s — **1.71×** and **3.08×**. Density is 0.16.0's
 (encoder byte-identical); the full 0.17.0 public/library sweeps are in progress.
 
-**0.16.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
+**0.17.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
 
 | Operation | 6t LDSA | 6t WavPack | 6t speedup | 1t LDSA | 1t WavPack | 1t speedup |
 |---|---:|---:|---:|---:|---:|---:|
-| Encode | 96.76 MB/s | 45.63 MB/s | 2.12× | 20.20 MB/s | 13.80 MB/s | 1.46× |
-| Verify (matched 4)* | 48.21 MB/s | 22.59 MB/s | 2.13× | 9.87 MB/s | 7.25 MB/s | 1.36× |
-| Audit | 96.92 MB/s | 48.98 MB/s | 1.98× | 19.25 MB/s | 15.11 MB/s | 1.27× |
-| Unpack | 105.79 MB/s | 49.84 MB/s | 2.12× | 19.36 MB/s | 15.25 MB/s | 1.27× |
+| Encode | 94.45 MB/s | 45.70 MB/s | 2.07× | 20.22 MB/s | 13.82 MB/s | 1.46× |
+| Verify (matched 4)* | 51.40 MB/s | 23.10 MB/s | 2.23× | 10.81 MB/s | 7.24 MB/s | 1.49× |
+| Audit | 109.23 MB/s | 48.83 MB/s | 2.24× | 23.35 MB/s | 15.13 MB/s | 1.54× |
+| Unpack | 125.88 MB/s | 49.11 MB/s | 2.56× | 23.47 MB/s | 15.26 MB/s | 1.54× |
 
 \*WavPack `-v` aborts on 6 non-zero-padded DSF files (4/10 pass); `ldsa-fast`
-0.16.0 verifies all 10/10 at 48.10 MB/s (6t). Density is **−3.60%** versus
-0.15.0 on this set: **2.118× vs WavPack 2.096×**, i.e. 1.03% smaller than
-WavPack `-h` (it was 2.67% larger). Speed is unchanged from 0.15.0.
+0.17.0 verifies all 10/10 at 51.40 MB/s (6t). Density is unchanged from 0.16.0:
+**2.1176× vs WavPack 2.0959×**, i.e. 1.03% smaller than WavPack `-h`.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB); 0.15.0 speeds, unchanged in 0.16.0" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.17.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
 </p>
 
-*Chart shows the 0.15.0 speeds and density; 0.16.0 changes size only, not speed.*
+*Chart is 0.17.0 artwork; the tables above are authoritative.*
 
 **0.14.1 — 58.0 GB / 183-file library baseline (0.16.0 samples in the core
 repo: DSD64 −3.45%, DSD128 −1.99%)**
