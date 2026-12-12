@@ -1,6 +1,6 @@
 [package]
 name = "ldsa-fast"
-version = "0.17.0"
+version = "0.18.0"
 edition = "2021"
 rust-version = "1.87"
 description = "Fast SIMD (AVX2/NEON) FIR encoder plus threaded audit/unpack for the LDSA container"
@@ -21,7 +21,7 @@ members = ["fuzz"]
 default-members = ["."]
 
 [workspace.dependencies]
-ldsa-core = "0.17.0"
+ldsa-core = "0.18.0"
 
 [dependencies]
 # The decode paths use ldsa_core::stream and ldsa_core::frame, so the range

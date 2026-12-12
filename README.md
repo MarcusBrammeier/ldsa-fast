@@ -78,6 +78,14 @@ valid LDSA containers identically to the scalar core.*
 
 ## Performance
 
+**0.18.0 — DSDIFF input, recursive batch mode, and a faster audit.** `.dff`
+sources encode natively, `ldsa-fast DIR OUTDIR` mirrors a library tree, and
+`audit` hashes canonical MSB-first bytes without reversing every byte back.
+Inherits the core's four-chain 4/6/8-channel decode and the DSF-writer fix.
+Measured on the reference host: 6ch unpack **114 → 131 MB/s** (6t), 6ch audit
+**105 → 121 MB/s**, stereo audit **109 → 124 MB/s**; encoder output is
+byte-identical.
+
 **0.17.0 — decode is 20–23% faster (wire and encoder unchanged; 136 MB DSD64
 track · i5-9500 6c/6t).** Two queued frames decode as four tag-2 chains, with
 core's scaled LUT and 64-bit range refill:
@@ -196,4 +204,5 @@ requires `ldsa-fast`, and a reader cannot tell whether a file was encoded by
 
 - Core specification, vectors, and reference codec:
   <https://github.com/MarcusBrammeier/ldsa>
-- Release notes: [`docs/RELEASE-NOTES-0.17.0.md`](docs/RELEASE-NOTES-0.17.0.md)
+- Release notes: [`docs/RELEASE-NOTES-0.18.0.md`](docs/RELEASE-NOTES-0.18.0.md)
+- Previous: [`docs/RELEASE-NOTES-0.17.0.md`](docs/RELEASE-NOTES-0.17.0.md)
