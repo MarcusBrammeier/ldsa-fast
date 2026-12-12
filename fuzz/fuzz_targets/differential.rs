@@ -1,7 +1,7 @@
 #![no_main]
 
-use libfuzzer_sys::fuzz_target;
 use ldsa_core::format::from_planar;
+use libfuzzer_sys::fuzz_target;
 
 // The accelerated encoder must be byte-identical to the core FIR encoder for
 // every container the core can express. The old harness only reached this code
