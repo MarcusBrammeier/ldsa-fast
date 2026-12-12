@@ -153,8 +153,7 @@ cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
   safe runtime CPU dispatch.
 - **`fir` (ARM64 NEON):** `pack_fused` computes the 64-tap dot product in 16
   `vmlal_s16` instructions instead of 64 scalar multiply-adds (baseline on
-  aarch64, byte-identical to scalar; ARM64 hardware benchmarks are planned for
-  1.0).
+  aarch64, byte-identical to scalar).
 - **`container` (persistent encode pipeline):** spawns one worker pool for the
   entire file with a bounded job window, shares each frame's `Arc` payload
   between the encoder and canonical `HASH` thread (no deep clone), reorders
