@@ -1,8 +1,10 @@
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 const USAGE: &str = "\
 usage:
-  ldsa-fast FILE.dsf OUT.ldsa [--threads N] [--stride N] [--verify]
+  ldsa-fast FILE.dsf|FILE.dff OUT.ldsa [--threads N] [--stride N] [--verify]
+  ldsa-fast DIR OUTDIR [--threads N] [--stride N] [--verify]
   ldsa-fast audit  FILE.ldsa [--threads N]
   ldsa-fast unpack FILE.ldsa OUT.dsf|OUT.dff [--dff] [--threads N]";
 
@@ -58,22 +60,18 @@ fn encode_cmd(argv: &[String]) {
     let output = output.unwrap_or_else(|| die(USAGE));
     let threads = checked_threads(threads);
 
+    if Path::new(&input).is_dir() {
+        batch_encode(&input, &output, threads, stride, verify);
+        return;
+    }
+
     let t = Instant::now();
     let src = std::fs::metadata(&input).map(|m| m.len()).unwrap_or(0);
     // With `--verify`, verify the temp file before it replaces `output`: the old
     // order renamed first, so a failed check left a knowingly corrupt archive at
     // the destination and destroyed whatever was there before.
-    let stats = if verify {
-        let s = if stride == 0 { 16 } else { stride };
-        ldsa_fast::container::encode_fir_streaming_verified(&input, &output, threads, 65536, s)
-    } else if stride == 0 {
-        ldsa_fast::container::encode_fir_streaming(&input, &output, threads, 65536)
-    } else {
-        ldsa_fast::container::encode_fir_streaming_with_stride(
-            &input, &output, threads, 65536, stride,
-        )
-    }
-    .unwrap_or_else(|e| die(&format!("{output}: {e}")));
+    let stats = encode_one(&input, &output, threads, stride, verify)
+        .unwrap_or_else(|e| die(&format!("{output}: {e}")));
     println!(
         "{output}: {} frames, {} bytes, {:.2} MB/s ({}t, streaming)",
         stats.frames,
@@ -83,6 +81,137 @@ fn encode_cmd(argv: &[String]) {
     );
     if verify {
         println!("verify: ok ({:.2} s wall)", t.elapsed().as_secs_f64());
+    }
+}
+
+fn encode_one(
+    input: &str,
+    output: &str,
+    threads: usize,
+    stride: usize,
+    verify: bool,
+) -> Result<ldsa_fast::container::StreamStats, String> {
+    if verify {
+        let s = if stride == 0 { 16 } else { stride };
+        ldsa_fast::container::encode_fir_streaming_verified(input, output, threads, 65536, s)
+    } else if stride == 0 {
+        ldsa_fast::container::encode_fir_streaming(input, output, threads, 65536)
+    } else {
+        ldsa_fast::container::encode_fir_streaming_with_stride(
+            input, output, threads, 65536, stride,
+        )
+    }
+}
+
+fn collect_sources(dir: &Path, out_canon: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in rd.flatten() {
+        let p = entry.path();
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_dir() {
+            if p.canonicalize()
+                .map(|c| c.starts_with(out_canon))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            collect_sources(&p, out_canon, out);
+        } else if ft.is_file() {
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+            if ext.eq_ignore_ascii_case("dsf") || ext.eq_ignore_ascii_case("dff") {
+                out.push(p);
+            }
+        }
+    }
+}
+
+/// Encode every `.dsf`/`.dff` under `input` into a mirrored tree under
+/// `output`, one file at a time.
+fn batch_encode(input: &str, output: &str, threads: usize, stride: usize, verify: bool) {
+    let in_dir = Path::new(input);
+    let out_dir = Path::new(output);
+    if out_dir.exists() && !out_dir.is_dir() {
+        die("when the input is a directory, the output must be a directory");
+    }
+    std::fs::create_dir_all(out_dir)
+        .unwrap_or_else(|e| die(&format!("{}: {e}", out_dir.display())));
+    let out_canon = out_dir
+        .canonicalize()
+        .unwrap_or_else(|_| out_dir.to_path_buf());
+    if in_dir
+        .canonicalize()
+        .map(|c| c == out_canon)
+        .unwrap_or(false)
+    {
+        die("the output directory must differ from the input directory");
+    }
+    let mut files = Vec::new();
+    collect_sources(in_dir, &out_canon, &mut files);
+    files.sort();
+    if files.is_empty() {
+        die("no .dsf or .dff files under the input directory");
+    }
+
+    let n = files.len();
+    let mut ok = 0usize;
+    let mut failed = 0usize;
+    let mut src_bytes = 0u64;
+    let mut out_bytes = 0u64;
+    let mut frames = 0u64;
+    let mut secs = 0.0f64;
+    let t0 = Instant::now();
+    for (i, src) in files.iter().enumerate() {
+        let rel = src.strip_prefix(in_dir).unwrap_or(src);
+        let dest = out_dir.join(rel).with_extension("ldsa");
+        if let Some(parent) = dest.parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                eprintln!("[{}/{n}] {}: {e}", i + 1, dest.display());
+                failed += 1;
+                continue;
+            }
+        }
+        let src_len = std::fs::metadata(src).map(|m| m.len()).unwrap_or(0);
+        let src_s = src.to_string_lossy();
+        let dest_s = dest.to_string_lossy();
+        print!("[{}/{}] {} -> {} ", i + 1, n, rel.display(), dest.display());
+        match encode_one(&src_s, &dest_s, threads, stride, verify) {
+            Ok(st) => {
+                ok += 1;
+                src_bytes += src_len;
+                out_bytes += st.bytes;
+                frames += st.frames;
+                secs += st.seconds;
+                println!(
+                    "{} frames, {} bytes, {:.2} MB/s",
+                    st.frames,
+                    st.bytes,
+                    src_len as f64 / 1e6 / st.seconds.max(1e-9)
+                );
+            }
+            Err(e) => {
+                failed += 1;
+                println!("FAILED: {e}");
+            }
+        }
+    }
+    let ratio = if out_bytes > 0 {
+        src_bytes as f64 / out_bytes as f64
+    } else {
+        0.0
+    };
+    println!(
+        "\n{ok}/{n} files, {failed} failed, {frames} frames, {:.2} GB -> {:.2} GB, ratio {ratio:.4}, {:.1} MB/s, {:.1} s",
+        src_bytes as f64 / 1e9,
+        out_bytes as f64 / 1e9,
+        src_bytes as f64 / 1e6 / secs.max(1e-9),
+        t0.elapsed().as_secs_f64()
+    );
+    if failed > 0 {
+        std::process::exit(1);
     }
 }
 

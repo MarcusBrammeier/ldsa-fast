@@ -30,7 +30,10 @@ use std::thread;
 
 use ldsa_core::canonical::AudioHasher;
 use ldsa_core::format::{self, Frame, Priors, Superblock, TagSource};
-use ldsa_core::frame::{decode_frame_image_into, decode_frame_image_pair_into, FrameLayout};
+use ldsa_core::frame::{
+    decode_frame_image_into, decode_frame_image_into_canonical, decode_frame_image_pair_into,
+    decode_frame_image_pair_into_canonical, FrameLayout,
+};
 use ldsa_core::stream::{frame_span, plan_file, StreamPlan};
 
 pub struct AuditReport {
@@ -211,6 +214,7 @@ fn send_ok(frame: &mut Frame, seq: u64, done: &SyncSender<Got>) -> bool {
 }
 
 /// Decode and report one frame image. `false` means stop (channel closed).
+#[allow(clippy::too_many_arguments)]
 fn decode_one(
     image: &[u8],
     seq: u64,
@@ -219,8 +223,14 @@ fn decode_one(
     hcrc: &mut Vec<u8>,
     frame: &mut Frame,
     done: &SyncSender<Got>,
+    canonical: bool,
 ) -> bool {
-    match decode_frame_image_into(image, sb, priors, hcrc, frame) {
+    let decoded = if canonical {
+        decode_frame_image_into_canonical(image, sb, priors, hcrc, frame)
+    } else {
+        decode_frame_image_into(image, sb, priors, hcrc, frame)
+    };
+    match decoded {
         Ok(()) => send_ok(frame, seq, done),
         Err(msg) => {
             let _ = done.send(Got::Err {
@@ -238,6 +248,7 @@ fn workers(
     priors: Arc<Option<Priors>>,
     jobs: Arc<Mutex<Receiver<Job>>>,
     done: SyncSender<Got>,
+    canonical: bool,
 ) {
     let ch = sb.channels as usize;
     for _ in 0..n {
@@ -285,17 +296,28 @@ fn workers(
                     // tag-0/1 fallback channel) fails this call and is decoded
                     // one frame at a time below, which is where the fallback
                     // rules already live.
-                    if decode_frame_image_pair_into(
-                        &job.image,
-                        &second.image,
-                        &sb,
-                        pr,
-                        &mut hcrc,
-                        &mut frame,
-                        &mut mate,
-                    )
-                    .is_ok()
-                    {
+                    let paired = if canonical {
+                        decode_frame_image_pair_into_canonical(
+                            &job.image,
+                            &second.image,
+                            &sb,
+                            pr,
+                            &mut hcrc,
+                            &mut frame,
+                            &mut mate,
+                        )
+                    } else {
+                        decode_frame_image_pair_into(
+                            &job.image,
+                            &second.image,
+                            &sb,
+                            pr,
+                            &mut hcrc,
+                            &mut frame,
+                            &mut mate,
+                        )
+                    };
+                    if paired.is_ok() {
                         if !send_ok(&mut frame, job.seq, &done) {
                             break;
                         }
@@ -304,7 +326,9 @@ fn workers(
                         }
                         continue;
                     }
-                    if !decode_one(&job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done) {
+                    if !decode_one(
+                        &job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done, canonical,
+                    ) {
                         break;
                     }
                     if !decode_one(
@@ -315,12 +339,15 @@ fn workers(
                         &mut hcrc,
                         &mut mate,
                         &done,
+                        canonical,
                     ) {
                         break;
                     }
                     continue;
                 }
-                if !decode_one(&job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done) {
+                if !decode_one(
+                    &job.image, job.seq, &sb, pr, &mut hcrc, &mut frame, &done, canonical,
+                ) {
                     break;
                 }
             }
@@ -330,7 +357,11 @@ fn workers(
 
 /// Build the pipeline for one file. Returns the plan (the caller needs the
 /// superblock) plus the ordered stream of decoded payloads.
-pub(crate) fn pipeline(path: &str, threads: usize) -> Result<(StreamPlan, Frames), String> {
+pub(crate) fn pipeline(
+    path: &str,
+    threads: usize,
+    canonical: bool,
+) -> Result<(StreamPlan, Frames), String> {
     let plan = plan_file(path)?;
     let threads = threads.clamp(1, 64);
     let (job_tx, job_rx) = sync_channel::<Job>(threads * 2);
@@ -349,7 +380,14 @@ pub(crate) fn pipeline(path: &str, threads: usize) -> Result<(StreamPlan, Frames
     let reader_sb = Arc::clone(&sb);
     let reader = thread::spawn(move || reader(read_path, layout, reader_sb, job_tx, cred_rx));
     let priors = Arc::new(plan.priors.clone());
-    workers(threads, sb, priors, Arc::new(Mutex::new(job_rx)), done_tx);
+    workers(
+        threads,
+        sb,
+        priors,
+        Arc::new(Mutex::new(job_rx)),
+        done_tx,
+        canonical,
+    );
 
     // Reorder and hand frames out in order. The reader is joined when its
     // channel closes; a reader error surfaces through the same iterator.
@@ -409,9 +447,9 @@ pub(crate) fn pipeline(path: &str, threads: usize) -> Result<(StreamPlan, Frames
 }
 
 pub fn audit(path: &str, threads: usize) -> Result<AuditReport, String> {
-    let (plan, mut stream) = pipeline(path, threads)?;
+    let (plan, mut stream) = pipeline(path, threads, true)?;
     let ch = plan.sb.channels as usize;
-    let mut hasher = AudioHasher::new(plan.sb.total_bits_per_channel, ch, plan.sb.bit_order);
+    let mut hasher = AudioHasher::new_canonical(plan.sb.total_bits_per_channel, ch);
     let mut frames = 0u64;
     let mut bad = 0u64;
     let mut first_bad = None;
@@ -472,7 +510,7 @@ pub fn unpack(path: &str, out: &str, threads: usize, dff: bool) -> Result<u64, S
     if same_file(path, out) {
         return Err(format!("{out}: input and output are the same file"));
     }
-    let (plan, mut stream) = pipeline(path, threads)?;
+    let (plan, mut stream) = pipeline(path, threads, false)?;
     let tmp = temp_output(out);
     let ch = plan.sb.channels as usize;
     let tag: TagSource = plan.tag.clone();

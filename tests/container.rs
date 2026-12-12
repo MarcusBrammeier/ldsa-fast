@@ -57,6 +57,45 @@ fn streaming_container_round_trips() {
 }
 
 #[test]
+fn dff_input_encodes_verifies_and_audits_like_the_dsf() {
+    let dir = vectors();
+    let dff = dir.join("base.dff");
+    if !dff.exists() {
+        return;
+    }
+    let pid = std::process::id();
+    let out_dff = std::env::temp_dir().join(format!("ldsa-fast-dff-{pid}.ldsa"));
+    let out_dsf = std::env::temp_dir().join(format!("ldsa-fast-dsf-{pid}.ldsa"));
+    let s = ldsa_fast::container::encode_fir_streaming_verified(
+        dff.to_str().unwrap(),
+        out_dff.to_str().unwrap(),
+        4,
+        4096,
+        16,
+    )
+    .expect("dff verify");
+    assert_eq!(s.frames, 4);
+    ldsa_fast::container::encode_fir_streaming(
+        dir.join("base.dsf").to_str().unwrap(),
+        out_dsf.to_str().unwrap(),
+        4,
+        4096,
+    )
+    .expect("dsf");
+
+    let a = ldsa_core::format::decode(&std::fs::read(&out_dff).unwrap()).expect("decode dff");
+    let b = ldsa_core::format::decode(&std::fs::read(&out_dsf).unwrap()).expect("decode dsf");
+    assert_eq!(a.sb.bit_order, 1);
+    assert_eq!(a.sb.channel_layout, 0);
+    assert_eq!(
+        ldsa_core::canonical::digest_of(&a),
+        ldsa_core::canonical::digest_of(&b)
+    );
+    let _ = std::fs::remove_file(out_dff);
+    let _ = std::fs::remove_file(out_dsf);
+}
+
+#[test]
 fn streaming_progress_and_cancel_are_bounded() {
     use std::sync::atomic::{AtomicBool, Ordering};
     let p = vectors().join("base.dsf");

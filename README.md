@@ -50,24 +50,29 @@ Prebuilt binaries for Linux (`x86_64` gnu/musl, `aarch64`), macOS (`arm64`,
 [GitHub Release](https://github.com/MarcusBrammeier/ldsa-fast/releases).
 
 ```sh
-# Encode DSF → LDSA (6 threads) with full read-back byte verification before commit
+# Encode DSF or DSDIFF → LDSA (6 threads) with full read-back byte verification before commit
 ldsa-fast input.dsf output.ldsa --threads 6 --verify
+ldsa-fast input.dff output.ldsa --threads 6 --verify
 
-# Parallel integrity audit (layout + per-frame CRC-32C + canonical SHA-256 HASH)
+# Parallel integrity audit (layout + per frame CRC-32C + canonical SHA-256 HASH)
 ldsa-fast audit output.ldsa --threads 6
 
 # Parallel lossless restore to DSF or DSDIFF
 ldsa-fast unpack output.ldsa back.dsf --threads 6
 ldsa-fast unpack output.ldsa back.dff --threads 6 --dff
 
+# Whole library: every .dsf/.dff under DIR, mirrored into OUTDIR
+ldsa-fast ~/Music/DSD ~/Music/DSD-ldsa --threads 6 --verify
+
 # Optional probability-fit stride (default 16 matches ldsa pack byte-for-byte)
 ldsa-fast input.dsf output.ldsa --stride 4 --threads 6
 ```
 
-*Input for encoding is `.dsf`; DSDIFF (`.dff`) encoding is handled by `ldsa pack`
-in [`ldsa`](https://github.com/MarcusBrammeier/ldsa). `ldsa-fast audit` and
-`ldsa-fast unpack` read all valid LDSA containers identically to the scalar
-core.*
+*Encoding accepts both DSF and DSDIFF; the container records the source bit
+order, so a `.dff` archive audits to the same canonical SHA-256 as its `.dsf`
+twin. A directory input encodes recursively, keeps the relative paths, and
+prints one line per file plus a total summary. `ldsa-fast audit` and `ldsa-fast unpack` read all
+valid LDSA containers identically to the scalar core.*
 
 ---
 

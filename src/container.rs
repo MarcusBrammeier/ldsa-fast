@@ -12,6 +12,7 @@
 pub const PROBS_STRIDE: usize = 16;
 
 use ldsa_core::canonical::{chunk_body, AudioHasher, HASH_FOURCC};
+use ldsa_core::dff::DffStream;
 use ldsa_core::dsf::DsfStream;
 use ldsa_core::fir::FirModel;
 use ldsa_core::format::{
@@ -37,6 +38,77 @@ pub struct StreamStats {
 pub struct EncodeProgress {
     pub frames: u64,
     pub bytes_written: u64,
+}
+
+/// Input container abstraction: DSF and DSDIFF both hand the encoder one
+/// de-interleaved plane per channel. Only the header fields differ, so the rest
+/// of the encode/verify pipeline is shared.
+enum Source {
+    Dsf(DsfStream),
+    Dff(DffStream),
+}
+
+impl Source {
+    fn open(path: &str) -> Result<Self, String> {
+        let mut f = std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?;
+        let mut magic = [0u8; 4];
+        f.read_exact(&mut magic)
+            .map_err(|_| format!("{path}: shorter than a container header"))?;
+        if &magic == b"FRM8" {
+            Ok(Source::Dff(DffStream::open(path)?))
+        } else if &magic == b"DSD " {
+            Ok(Source::Dsf(DsfStream::open(path)?))
+        } else {
+            Err(format!("{path}: not a DSF or DSDIFF file"))
+        }
+    }
+
+    fn channels(&self) -> usize {
+        match self {
+            Source::Dsf(s) => s.channels,
+            Source::Dff(s) => s.channels,
+        }
+    }
+
+    fn rate(&self) -> u32 {
+        match self {
+            Source::Dsf(s) => s.rate,
+            Source::Dff(s) => s.rate,
+        }
+    }
+
+    fn bit_order(&self) -> u8 {
+        match self {
+            Source::Dsf(s) => s.bit_order,
+            Source::Dff(s) => s.bit_order,
+        }
+    }
+
+    fn bits_per_channel(&self) -> u64 {
+        match self {
+            Source::Dsf(s) => s.bits_per_channel,
+            Source::Dff(s) => s.total_bits_per_channel,
+        }
+    }
+
+    fn channel_type(&self) -> u32 {
+        match self {
+            Source::Dsf(s) => s.channel_type,
+            // DSDIFF has no DSF channel-type field; the archive stores layout 0.
+            Source::Dff(_) => 0,
+        }
+    }
+
+    fn is_dsf(&self) -> bool {
+        matches!(self, Source::Dsf(_))
+    }
+
+    fn next_frame(&mut self, payload_bytes: usize) -> Result<Option<Vec<Vec<u8>>>, String> {
+        match self {
+            Source::Dsf(s) => s.next_frame(payload_bytes),
+            Source::Dff(s) => s.next_frame(payload_bytes),
+        }
+    }
 }
 
 /// Per-worker coder buffer, allocated and zeroed once, then reused.
@@ -439,14 +511,14 @@ pub fn encode_fir_streaming_controlled(
         }
         let jobs = jobs.max(1);
         let t = std::time::Instant::now();
-        let mut src = DsfStream::open(dsf_path)?;
-        let ch = src.channels;
+        let mut src = Source::open(dsf_path)?;
+        let ch = src.channels();
         let pb = frame_bytes;
         let wide = pb.saturating_add(ldsa_core::format::FIR_CHANNEL_PREFIX) > u16::MAX as usize;
-        let lsb = src.bit_order == 0;
+        let lsb = src.bit_order() == 0;
         let default_layout = ldsa_core::dsf::default_channel_type(ch).unwrap_or(0) as u8;
-        let channel_layout = if src.channel_type as u8 != default_layout {
-            src.channel_type as u8
+        let channel_layout = if src.channel_type() as u8 != default_layout {
+            src.channel_type() as u8
         } else {
             0
         };
@@ -454,14 +526,14 @@ pub fn encode_fir_streaming_controlled(
             version_major: VERSION_MAJOR,
             version_minor: VERSION_MINOR,
             flags: FLAG_PAYLOAD_CODEC | FLAG_FIR,
-            sample_rate_hz: src.rate,
+            sample_rate_hz: src.rate(),
             channels: ch as u8,
             channel_layout,
-            bit_order: src.bit_order,
+            bit_order: src.bit_order(),
             tier: 0,
             payload_bytes: pb as u32,
             frame_count: 0,
-            total_bits_per_channel: src.bits_per_channel,
+            total_bits_per_channel: src.bits_per_channel(),
             index_offset: 0,
             context_k: 0,
         };
@@ -480,8 +552,8 @@ pub fn encode_fir_streaming_controlled(
         let mut disp = vec![0i32; ch];
         let mut idx = 0u32;
         let mut frames = 0u64;
-        let hash_bits = src.bits_per_channel;
-        let hash_order = src.bit_order;
+        let hash_bits = src.bits_per_channel();
+        let hash_order = src.bit_order();
         // One window for both queues: at most `window` frames are in flight, so
         // peak RSS stays where the old batch of `batch_cap` frames put it.
         let window = (2 * 1024 * 1024 / (pb * ch)).clamp(1, 64).max(jobs * 2);
@@ -651,16 +723,19 @@ pub fn encode_fir_streaming_controlled(
         let digest = hash_thread.join().map_err(|_| "hash thread panicked")?;
         ldsa_core::format::attach_chunk_file(out_path, *HASH_FOURCC, &chunk_body(&digest))?;
         // The tag is streamed from the source DSF: it was never read into this
-        // process, so peak RSS does not scale with artwork size.
-        if let Some((offset, len)) = read_dsf_tag_range(dsf_path)? {
-            ldsa_core::format::attach_metadata_file_source(
-                out_path,
-                ldsa_core::format::TagSource::FileRange {
-                    path: std::path::PathBuf::from(dsf_path),
-                    offset,
-                    len,
-                },
-            )?;
+        // process, so peak RSS does not scale with artwork size. DSDIFF has no
+        // trailing ID3 tag to carry.
+        if src.is_dsf() {
+            if let Some((offset, len)) = read_dsf_tag_range(dsf_path)? {
+                ldsa_core::format::attach_metadata_file_source(
+                    out_path,
+                    ldsa_core::format::TagSource::FileRange {
+                        path: std::path::PathBuf::from(dsf_path),
+                        offset,
+                        len,
+                    },
+                )?;
+            }
         }
         let bytes = std::fs::metadata(out_path)
             .map_err(|e| e.to_string())?
@@ -740,37 +815,40 @@ pub fn verify_stream(input: &str, output: &str) -> Result<(), String> {
 /// decode workers; the collector releases frames in order and compares each one
 /// against the source DSF. Memory stays `O(threads)`, not `O(file)`.
 pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Result<(), String> {
-    let (plan, mut frames) = crate::decode::pipeline(output, threads)?;
-    let mut src = DsfStream::open(input)?;
+    let (plan, mut frames) = crate::decode::pipeline(output, threads, false)?;
+    let mut src = Source::open(input)?;
     let sb = &plan.sb;
 
     let expected_layout = {
-        let default = ldsa_core::dsf::default_channel_type(src.channels).unwrap_or(0) as u8;
-        if src.channel_type as u8 != default {
-            src.channel_type as u8
+        let default = ldsa_core::dsf::default_channel_type(src.channels()).unwrap_or(0) as u8;
+        if src.channel_type() as u8 != default {
+            src.channel_type() as u8
         } else {
             0
         }
     };
-    if src.rate != sb.sample_rate_hz {
+    if src.rate() != sb.sample_rate_hz {
         return Err(format!(
             "output sample rate {} differs from the source {}",
-            sb.sample_rate_hz, src.rate
+            sb.sample_rate_hz,
+            src.rate()
         ));
     }
-    if src.channels as u8 != sb.channels {
+    if src.channels() as u8 != sb.channels {
         return Err(format!(
             "output has {} channels, source has {}",
-            sb.channels, src.channels
+            sb.channels,
+            src.channels()
         ));
     }
-    if src.bit_order != sb.bit_order {
+    if src.bit_order() != sb.bit_order {
         return Err("output bit order differs from the source".into());
     }
-    if src.bits_per_channel != sb.total_bits_per_channel {
+    if src.bits_per_channel() != sb.total_bits_per_channel {
         return Err(format!(
             "output records {} bits, source has {}",
-            sb.total_bits_per_channel, src.bits_per_channel
+            sb.total_bits_per_channel,
+            src.bits_per_channel()
         ));
     }
     if expected_layout != sb.channel_layout {
@@ -780,20 +858,26 @@ pub fn verify_stream_parallel(input: &str, output: &str, threads: usize) -> Resu
         ));
     }
 
-    // The tag is a streamed range in both files; compare the bytes once.
-    let src_tag = read_dsf_tag(input)?;
-    let out_tag = ldsa_core::format::read_chunk_file(output, *ldsa_core::format::META_FOURCC)?
-        .unwrap_or_default();
-    if src_tag != out_tag {
-        return Err(format!(
-            "output metadata differs from the source ({} vs {} bytes)",
-            out_tag.len(),
-            src_tag.len()
-        ));
+    // The tag is a streamed range in both files; compare the bytes once. A
+    // DSDIFF source carries no trailing ID3 tag and must not grow one.
+    if src.is_dsf() {
+        let src_tag = read_dsf_tag(input)?;
+        let out_tag = ldsa_core::format::read_chunk_file(output, *ldsa_core::format::META_FOURCC)?
+            .unwrap_or_default();
+        if src_tag != out_tag {
+            return Err(format!(
+                "output metadata differs from the source ({} vs {} bytes)",
+                out_tag.len(),
+                src_tag.len()
+            ));
+        }
+    } else if ldsa_core::format::read_chunk_file(output, *ldsa_core::format::META_FOURCC)?.is_some()
+    {
+        return Err("DSDIFF source produced a metadata chunk".into());
     }
 
     let pb = sb.payload_bytes as usize;
-    let mut hasher = AudioHasher::new(src.bits_per_channel, src.channels, src.bit_order);
+    let mut hasher = AudioHasher::new(src.bits_per_channel(), src.channels(), src.bit_order());
     let mut n = 0u64;
     while let Some(got) = frames.next() {
         match got {
