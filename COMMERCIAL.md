@@ -13,9 +13,10 @@ notices are retained.
 
 ## `ldsa-fast` — GPL-3.0-only, or commercial
 
-`ldsa-fast` is the AVX2/NEON encoder plus the threaded `audit`/`unpack` reader. It is publicly available
-under **GPL-3.0-only**, so you can read it, build it, benchmark it, and ship it
-inside anything that is itself GPL-3.0-compatible.
+`ldsa-fast` is the AVX2/NEON SIMD encoder (DSF, DSDIFF, and recursive batch
+mode) plus the quad-chain multi-threaded `audit`/`unpack`/`--verify` reader. It
+is publicly available under **GPL-3.0-only**, so you can read it, build it,
+benchmark it, and ship it inside anything that is itself GPL-3.0-compatible.
 
 You need a commercial licence if you want to **link `ldsa-fast` into a
 closed-source product** — a proprietary DAW plug-in, a DAP or streamer
@@ -27,6 +28,9 @@ What a commercial licence grants:
 - the right to embed, link and redistribute `ldsa-fast` in closed-source,
   commercially distributed software;
 - the right to modify it for that purpose without publishing the modification;
+- optional access to commercial-tier enterprise accelerators (such as hardware
+  **SHA-NI / ARMv8 SHA2** canonical hashing for high-core-count ingest servers,
+  which are not part of the open-source crates);
 - a per-product grant, not a per-seat one, for a stated platform and version;
 - no obligation to expose the rest of your application.
 

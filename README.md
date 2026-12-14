@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/hero.png" alt="ldsa-fast — AVX2/NEON SIMD FIR encoder and threaded reader for LDSA" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/hero.png" alt="ldsa-fast — AVX2/NEON SIMD FIR encoder and quad-chain threaded reader for LDSA" width="100%">
 </p>
 
 <p align="center">
@@ -8,7 +8,7 @@
   <a href="https://crates.io/crates/ldsa-fast"><img src="https://img.shields.io/crates/v/ldsa-fast.svg" alt="crates.io"></a>
   <a href="https://docs.rs/ldsa-fast"><img src="https://docs.rs/ldsa-fast/badge.svg" alt="docs.rs"></a>
   <a href="LICENSE-GPL-3.0"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg" alt="License"></a>
-  <img src="https://img.shields.io/badge/SIMD-AVX2%20%7C%20NEON-0ea5e9.svg" alt="SIMD AVX2 | NEON">
+  <img src="https://img.shields.io/badge/SIMD-AVX2%20%7C%20NEON-9333ea.svg" alt="SIMD AVX2 | NEON">
   <img src="https://img.shields.io/badge/MSRV-1.87-orange.svg" alt="MSRV 1.87">
 </p>
 
@@ -22,20 +22,22 @@
 
 ---
 
-**ldsa-fast** is the **AVX2 / NEON SIMD encoder and multi-threaded reader** for
-[LDSA](https://github.com/MarcusBrammeier/ldsa) — **up to 3.08× faster than
-WavPack `-h`** on 6 cores (`94.5 MB/s` encode · `125.9 MB/s` unpack on the
-public set, `140 MB/s` peak), **1.71×** faster even on 1 thread for decode, with
-output **bit-for-bit identical to the zero-dependency `ldsa-core`** (verified
-continuously by differential fuzzing).
+**ldsa-fast** is the **AVX2 / NEON SIMD encoder and quad-chain multi-threaded
+reader** for [LDSA](https://github.com/MarcusBrammeier/ldsa) (**DSD64–DSD1024**,
+`.dsf`, `.dff`, and recursive library trees) — **2.43×–2.56× faster than WavPack
+`-h`** across full-library and public sweeps (up to **136.15 MB/s** unpack /
+**124.81 MB/s** audit on 0.18 Mini-25, **130.6 MB/s** on 6-channel unpack,
+**140.0 MB/s / 3.08×** on DSD64 reference unpack), **1.58×–1.71×** faster even
+on 1 core, with output **bit-for-bit identical to the zero-dependency
+`ldsa-core`** (verified continuously by differential fuzzing).
 
-| | Measured (`0.17.0` · 10-file public DSD64–DSD256 corpus · 2.21 GB · 6c i5-9500) |
+| | Measured vs WavPack 5.8.1 `-h` (Intel i5-9500 6c/6t · Linux 7.0.14) |
 |---|---|
-| **Encode (6t / 1t)** | **94.45 MB/s** (2.07× vs WavPack 45.70) · 1t **20.22 MB/s** (1.46× vs 13.82) |
-| **Unpack (6t / 1t)** | **125.88 MB/s** at 6t · **23.47 MB/s** at 1t (**2.56× / 1.54×** WavPack 5.8.1) |
-| **Audit (6t / 1t)** | **109.23 MB/s** at 6t · **23.35 MB/s** at 1t (**2.24× / 1.54×**) |
-| **Verified ingest (6t / 1t)** | **51.40 MB/s** matched-4 (2.23× vs 23.10; 10/10 pass vs WavPack 4/10) · 1t **10.81 MB/s** (1.49×) |
-| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t and Nt within a release · **<20 MB** peak RSS encode/audit/unpack |
+| **Full 179-file library (56.36 GB · 0.18.0 re-measured 2026-12-14)** | **2.82× unpack** (`137.01` vs `48.51 MB/s`) · **2.61× audit** (`121.92` vs `46.69`) · **2.43× encode** (`98.72` vs `40.69`) · **2.46× verify** (`52.72`, `179/179`) · **−3.54% smaller** (`−8.47%` DSD64, `−6.24%` 6ch, `−0.91%` DSD128) |
+| **10-file public DSD64–256 (2.21 GB)** | **2.56× unpack** (`125.88` vs `49.11 MB/s`) · **2.07× encode** (`94.45`) · **2.24× audit** (`109.23`) · **2.23× verify** (`51.40`, `10/10`) · **−1.03% smaller** (Studio `−1.63%`, Synthetic `+0.90%`) |
+| **`0.18.0` decode & audit gains** | **Mini-25 (8.09 GB): 136.15 MB/s unpack (`+11.2%`), 124.81 audit (`+12.5%`), 53.54 verify** · **6ch unpack 130.6** · **6ch audit 121.0** · **stereo audit 123.6** |
+| **Formats & batch** | Native `.dsf` and `.dff` magic detection (`DSD ` / `FRM8`) · recursive `ldsa-fast DIR OUTDIR` library mirroring · skips non-audio files cleanly |
+| **Determinism & RSS** | **Identical SHA-256** across scalar, 1t, and Nt (`0.16` / `0.17` / `0.18` archive bytes unchanged, `0/25` Mini-25 diffs) · **<20 MB** peak RSS encode/audit/unpack |
 
 ---
 
@@ -50,85 +52,87 @@ Prebuilt binaries for Linux (`x86_64` gnu/musl, `aarch64`), macOS (`arm64`,
 [GitHub Release](https://github.com/MarcusBrammeier/ldsa-fast/releases).
 
 ```sh
-# Encode DSF or DSDIFF → LDSA (6 threads) with full read-back byte verification before commit
+# Encode DSF or DSDIFF → LDSA (6 threads) with full read-back verification before commit
 ldsa-fast input.dsf output.ldsa --threads 6 --verify
 ldsa-fast input.dff output.ldsa --threads 6 --verify
 
-# Parallel integrity audit (layout + per frame CRC-32C + canonical SHA-256 HASH)
+# Encode an entire library recursively (.dsf + .dff), mirroring paths into OUTDIR
+ldsa-fast ~/Music/DSD ~/Music/DSD-ldsa --threads 6 --verify
+
+# Parallel canonical integrity audit (layout + every frame CRC-32C + canonical SHA-256 HASH)
 ldsa-fast audit output.ldsa --threads 6
 
 # Parallel lossless restore to DSF or DSDIFF
 ldsa-fast unpack output.ldsa back.dsf --threads 6
 ldsa-fast unpack output.ldsa back.dff --threads 6 --dff
 
-# Whole library: every .dsf/.dff under DIR, mirrored into OUTDIR
-ldsa-fast ~/Music/DSD ~/Music/DSD-ldsa --threads 6 --verify
-
 # Optional probability-fit stride (default 16 matches ldsa pack byte-for-byte)
 ldsa-fast input.dsf output.ldsa --stride 4 --threads 6
 ```
 
-*Encoding accepts both DSF and DSDIFF; the container records the source bit
-order, so a `.dff` archive audits to the same canonical SHA-256 as its `.dsf`
-twin. A directory input encodes recursively, keeps the relative paths, and
-prints one line per file plus a total summary. `ldsa-fast audit` and `ldsa-fast unpack` read all
-valid LDSA containers identically to the scalar core.*
+*Encoding sniffs source magic (`DSD ` or `FRM8`) for both DSF and DSDIFF; the
+container records the source bit order so a `.dff` archive audits to the exact
+same canonical SHA-256 as its `.dsf` twin. Directory input is encode-only: it
+recurses over `.dsf`/`.dff`, ignores artwork/logs/cue files, mirrors relative
+paths, and prints one line per file plus a summary (exiting 1 if any file
+fails). `ldsa-fast audit` and `ldsa-fast unpack` operate on one archive at a
+time and match the scalar core identically.*
 
 ---
 
 ## Performance
 
-**0.18.0 — DSDIFF input, recursive batch mode, and a faster audit.** `.dff`
-sources encode natively, `ldsa-fast DIR OUTDIR` mirrors a library tree, and
-`audit` hashes canonical MSB-first bytes without reversing every byte back.
-Inherits the core's four-chain 4/6/8-channel decode and the DSF-writer fix.
-Measured on the reference host: 6ch unpack **114 → 131 MB/s** (6t), 6ch audit
-**105 → 121 MB/s**, stereo audit **109 → 124 MB/s**; encoder output is
-byte-identical.
+### What's new in `0.18.0` (A/B + Mini-25 on i5-9500 6c/6t)
 
-**0.17.0 — decode is 20–23% faster (wire and encoder unchanged; 136 MB DSD64
-track · i5-9500 6c/6t).** Two queued frames decode as four tag-2 chains, with
-core's scaled LUT and 64-bit range refill:
+- **DSDIFF input & recursive batch mode** (`ldsa-fast DIR OUTDIR`).
+- **Four-chain multichannel decode** inherited from `ldsa-core 0.18.0` (`4ch`
+  whole, `6ch` 4+2, `8ch` 4+4) + `DsfWriter` DFF→DSF fix.
+- **Canonical MSB-first `audit`** via `pipeline(..., canonical=true)` +
+  `AudioHasher::new_canonical`, removing the redundant DSF bit-reversal pass.
 
-| Operation | 0.16.1 | 0.17.0 | delta |
+| Operation (`0.17.0` → `0.18.0`) | `0.17.0` | `0.18.0` | **Delta** |
 |---|---:|---:|---:|
-| Unpack 1t | 6.343 s · 21.4 MB/s | 4.907 s · **27.7 MB/s** | −22.6% |
-| Unpack 6t | 1.222 s · 111 MB/s | 0.972 s · **140 MB/s** | −20.5% (best 151) |
-| Audit 1t / 6t | 6.293 / 1.305 s | 4.906 / 1.105 s | −22.0% / −15.3% |
+| **Mini-25 Unpack (6t · 8.09 GB)** | 122.42 MB/s | **136.15 MB/s** | **+11.2%** |
+| **Mini-25 Audit (6t · 8.09 GB)** | 110.95 MB/s | **124.81 MB/s** | **+12.5%** |
+| **Mini-25 Verify (6t · 8.09 GB)** | 51.46 MB/s | **53.54 MB/s** | **+4.0%** |
+| **Unpack 6ch (6t / 1t)** | 114.2 / 21.6 MB/s | **130.6 / 24.2 MB/s** | **+14.4% / +12.2%** |
+| **Audit 6ch (6t)** | 105.4 MB/s | **121.0 MB/s** | **+14.8%** |
+| **Audit stereo (6t / 1t)** | 109.4 / 23.3 MB/s | **123.6 / 26.3 MB/s** | **+13.1% / +12.7%** |
 
-WavPack 5.8.1 on the same track: `wvunpack --threads=1` 16.2 MB/s, default
-multithreaded 45.4 MB/s — **1.71×** and **3.08×**. Density is 0.16.0's
-(encoder byte-identical); the full 0.17.0 public/library sweeps are in progress.
-
-**0.17.0 — 10-file public DSD64–DSD256 sweep (2.21 GB · i5-9500 6c/6t)**
-
-| Operation | 6t LDSA | 6t WavPack | 6t speedup | 1t LDSA | 1t WavPack | 1t speedup |
-|---|---:|---:|---:|---:|---:|---:|
-| Encode | 94.45 MB/s | 45.70 MB/s | 2.07× | 20.22 MB/s | 13.82 MB/s | 1.46× |
-| Verify (matched 4)* | 51.40 MB/s | 23.10 MB/s | 2.23× | 10.81 MB/s | 7.24 MB/s | 1.49× |
-| Audit | 109.23 MB/s | 48.83 MB/s | 2.24× | 23.35 MB/s | 15.13 MB/s | 1.54× |
-| Unpack | 125.88 MB/s | 49.11 MB/s | 2.56× | 23.47 MB/s | 15.26 MB/s | 1.54× |
-
-\*WavPack `-v` aborts on 6 non-zero-padded DSF files (4/10 pass); `ldsa-fast`
-0.17.0 verifies all 10/10 at 51.40 MB/s (6t). Density is unchanged from 0.16.0:
-**2.1176× vs WavPack 2.0959×**, i.e. 1.03% smaller than WavPack `-h`.
+*(Reference DSD64 stereo unpack: **140.0 MB/s** at 6t, peak 151 MB/s, **3.08×**
+WavPack 45.4 MB/s; **27.7 MB/s** at 1t, **1.71×** WavPack 16.2 MB/s.)*
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.17.0 vs WavPack 5.8.1 -h on the 10-file public DSD64–DSD256 corpus (2.21 GB)" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/throughput.png" alt="Throughput — ldsa-fast 0.18.0 vs WavPack 5.8.1 -h (green = LDSA faster, gray = WavPack baseline)" width="100%">
 </p>
 
-*Chart is 0.17.0 artwork; the tables above are authoritative.*
+### Full 179-file library sweep (56.36 GB · DSD64 & DSD128 · 179/179 exit 0)
 
-**0.14.1 — 58.0 GB / 183-file library baseline (0.16.0 samples in the core
-repo: DSD64 −3.45%, DSD128 −1.99%)**
-
-| Operation (0.14.1 · 58.0 GB / 183 files) | Threads | LDSA MB/s | WavPack MB/s | Speedup |
+| Operation (56.36 GB · 179 files · 0.17 baseline) | Threads | LDSA | WavPack `-h` | **Speedup** |
 |---|---:|---:|---:|---:|
-| Encode | 6 | 63.64 | 40.68 | 1.56× |
-| Verify (encode + read-back) | 6 | 32.08 (183/183) | 21.12 (179/183) | 1.52× |
-| Audit (decode + hash) | 6 | 64.80 | 46.75 | 1.39× |
-| Unpack | 6 | 69.70 | 48.47 | 1.44× |
-| Encode | 1 | 15.39 | 13.32 | 1.16× |
+| **Encode** | 1 | **20.98 MB/s** | 13.31 MB/s | **1.58×** |
+| **Encode** | 6 | **98.72 MB/s** | 40.69 MB/s | **2.43×** |
+| **Verify** (encode + read-back)\* | 6 | **52.72 MB/s** (`179/179`) | 21.45 MB/s (`175/179`) | **2.46×** |
+| **Audit** (decode + hash) | 6 | **121.92 MB/s** | 46.69 MB/s | **2.61×** |
+| **Unpack** | 6 | **137.01 MB/s** | 48.51 MB/s | **2.82×** |
+
+Whole-library density: **−3.54% smaller** (`1.8887×` vs `1.8219×`, ~1.10 GB
+saved; **DSD64 −8.47%**, **Six-channel −6.24%**, **DSD128 −0.91%**). Encoder
+output is byte-identical in `0.18.0` (`0/25` size mismatches on Mini-25).
+
+### Reproducible 10-file public DSD64–DSD256 sweep (2.21 GB)
+
+| Operation (10-file public) | 6t LDSA | 6t WavPack | **6t speedup** | 1t LDSA | 1t WavPack | **1t speedup** |
+|---|---:|---:|---:|---:|---:|---:|
+| **Encode** | **94.45 MB/s** | 45.70 MB/s | **2.07×** | **20.22 MB/s** | 13.82 MB/s | **1.46×** |
+| **Verify (matched 4)\*** | **51.40 MB/s** | 23.10 MB/s | **2.23×** | **10.81 MB/s** | 7.24 MB/s | **1.49×** |
+| **Audit** | **109.23 MB/s** | 48.83 MB/s | **2.24×** | **23.35 MB/s** | 15.13 MB/s | **1.54×** |
+| **Unpack** | **125.88 MB/s** | 49.11 MB/s | **2.56×** | **23.47 MB/s** | 15.26 MB/s | **1.54×** |
+
+\*WavPack `-v` aborts on 6 non-zero-padded DSF files (`4/10` pass); `ldsa-fast`
+verifies all `10/10` at **51.40 MB/s** (6t). Density: **−1.03% smaller**
+overall (`2.1176×` vs `2.0959×`; **Studio DSD256 −1.63%**, **Synthetic
+PCM→DSD `+0.90%`**).
 
 Full tables, caveats, and reproducible SHA-256 manifests live in the core
 repository:
@@ -145,33 +149,37 @@ cargo run --release --features bench --bin ldsa-fast-bench -- input.dsf 65536 6
 ## Pipeline architecture
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/pipeline.png" alt="ldsa-fast SIMD Encode and Credit-Bounded Decode Pipeline" width="100%">
+  <img src="https://raw.githubusercontent.com/MarcusBrammeier/ldsa-fast/main/docs/assets/pipeline.png" alt="ldsa-fast 0.18.0 DSF/DFF Batch SIMD Encode and 4-Chain Quad Decode Pipeline" width="100%">
 </p>
 
 - **`fir` (x86-64 AVX2):** word-wise `pack_bits`, vectorized 64-tap LPC
-  autocorrelation (`fit`), and fused prediction/range-coding (`pack_fused`) with
-  safe runtime CPU dispatch.
+  autocorrelation (`fit` with `1e-6` conditioning and nearest-step `probs`
+  rounding), and fused prediction/range-coding (`pack_fused`) with safe runtime
+  CPU dispatch.
 - **`fir` (ARM64 NEON):** `pack_fused` computes the 64-tap dot product in 16
   `vmlal_s16` instructions instead of 64 scalar multiply-adds (baseline on
-  aarch64, byte-identical to scalar).
-- **`container` (persistent encode pipeline):** spawns one worker pool for the
-  entire file with a bounded job window, shares each frame's `Arc` payload
-  between the encoder and canonical `HASH` thread (no deep clone), reorders
-  completed frames through a `BTreeMap`, and writes strictly in frame order to
-  `OUT.<pid>.<nanos>.tmp` before atomic rename. Preserves DSF ID3 tags;
-  `encode_fir_streaming_controlled` exposes progress callbacks and `AtomicBool`
-  cancellation.
-- **`decode::pipeline`:** shared by `audit`, `unpack`, and `--verify`. Validates
-  the file via `ldsa_core::stream::plan_file`, feeds N parallel decode workers
-  (running `ldsa-core`'s two-channel lockstep FIR decoder) through a credit
-  window, and drains frames in strict order through a `BTreeMap` collector.
-  `--verify` decodes the written temp file, byte-compares every frame and
-  attached tag against the source DSF, and checks `HASH` before atomic commit.
+  aarch64, byte-identical to scalar; ARM64 hardware benchmarks are planned for
+  1.0).
+- **`container` (persistent encode pipeline + DSF/DSDIFF/batch):** detects
+  `.dsf` (`DSD `) or `.dff` (`FRM8`, zero-copy `DffStream`) by magic, spawns one
+  persistent worker pool with a bounded job window, shares each frame's `Arc`
+  payload between the encoder and canonical `HASH` thread (zero deep clone),
+  drains completed frames strictly in order through a `BTreeMap`, and writes
+  atomically via `OUT.<pid>.<nanos>.tmp`. Preserves DSF ID3 tags and skips tag
+  comparison on tagless DSDIFF sources.
+- **`decode::pipeline` (4-chain quad + canonical audit):** shared by `audit`,
+  `unpack`, and `--verify`. Validates the file via `ldsa_core::stream::plan_file`,
+  dispatches N workers through a credit window — pairing two queued stereo
+  frames into four lockstep chains (`decode_frame_image_pair_into`) and running
+  4/6/8-channel frames through `ldsa-core`'s four-chain quad decoder — and
+  drains strictly in order. `audit` requests canonical MSB-first bytes directly
+  (`AudioHasher::new_canonical`), eliminating redundant bit reversal.
 
-`cargo test --release` verifies cross-decode parity, 1t/6t/scalar byte equality,
-zero-probability clamping, bounded progress/cancellation, and tagged verify
-round-trips. Two `cargo-fuzz` targets (`differential` and `decode_differential`)
-fuzz SIMD-vs-scalar parity continuously in CI.
+`cargo test --release --locked` runs **19 tests** verifying DFF/DSF encode &
+verify parity, 1t/6t/scalar byte equality, zero-probability clamping, bounded
+progress/cancellation, and tagged verify round-trips. Two `cargo-fuzz` targets
+(`differential` and `decode_differential`, now inheriting `ldsa-core` from the
+workspace) fuzz SIMD-vs-scalar parity continuously in CI.
 
 <details>
 <summary><strong>Diagnostic environment switches</strong> (kernel A/B measurement only)</summary>
@@ -193,8 +201,8 @@ instructions. None of them change the output bytes.
 ## Licensing
 
 **GPL-3.0-only** ([`LICENSE-GPL-3.0`](LICENSE-GPL-3.0)), with a **commercial
-licence** available for closed-source embedding — see
-[`COMMERCIAL.md`](COMMERCIAL.md).
+licence** available for closed-source embedding (and enterprise hardware
+SHA-NI / ARMv8 SHA2 acceleration) — see [`COMMERCIAL.md`](COMMERCIAL.md).
 
 `ldsa-fast` is a speed product, not a format lock-in: it depends on `ldsa-core`
 and never the reverse. Reading, verifying, or writing compliant LDSA files never
