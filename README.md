@@ -24,11 +24,11 @@
 
 **ldsa-fast** is the **AVX2 / NEON SIMD encoder and quad-chain multi-threaded
 reader** for [LDSA](https://github.com/MarcusBrammeier/ldsa) (**DSD64–DSD1024**,
-`.dsf`, `.dff`, and recursive library trees) — **2.43×–2.56× faster than WavPack
-`-h`** across full-library and public sweeps (up to **136.15 MB/s** unpack /
-**124.81 MB/s** audit on 0.18 Mini-25, **130.6 MB/s** on 6-channel unpack,
-**140.0 MB/s / 3.08×** on DSD64 reference unpack), **1.58×–1.71×** faster even
-on 1 core, with output **bit-for-bit identical to the zero-dependency
+`.dsf`, `.dff`, and recursive library trees) — **2.43×–2.82× faster than WavPack
+`-h`** across full-library and public sweeps (**137.01 MB/s** unpack /
+**121.92 MB/s** audit on the 179-file library, **130.6 MB/s** on 6-channel
+unpack, **140.0 MB/s / 3.08×** on DSD64 reference unpack), **1.58×–1.71×** faster
+even on 1 core, with output **bit-for-bit identical to the zero-dependency
 `ldsa-core`** (verified continuously by differential fuzzing).
 
 | | Measured vs WavPack 5.8.1 `-h` (Intel i5-9500 6c/6t · Linux 7.0.14) |
@@ -108,7 +108,7 @@ WavPack 45.4 MB/s; **27.7 MB/s** at 1t, **1.71×** WavPack 16.2 MB/s.)*
 
 ### Full 179-file library sweep (56.36 GB · DSD64 & DSD128 · 179/179 exit 0)
 
-| Operation (56.36 GB · 179 files · 0.17 baseline) | Threads | LDSA | WavPack `-h` | **Speedup** |
+| Operation (56.36 GB · 179 files · 0.18.0 re-measured 2026-12-14) | Threads | LDSA | WavPack `-h` | **Speedup** |
 |---|---:|---:|---:|---:|
 | **Encode** | 1 | **20.98 MB/s** | 13.31 MB/s | **1.58×** |
 | **Encode** | 6 | **98.72 MB/s** | 40.69 MB/s | **2.43×** |
